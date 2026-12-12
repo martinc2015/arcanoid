@@ -12,8 +12,13 @@ body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center
 main{width:min(720px,100%);padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:grid;justify-items:center;gap:8px}
 header,footer,.court{width:min(100%,540px,max(310px,calc((100svh - 116px) * .86)))}
 header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-.stats{display:flex;gap:clamp(6px,2vw,20px);align-items:baseline;font:700 clamp(.72rem,2.9vw,.97rem) ui-monospace,monospace;color:var(--mint);font-variant-numeric:tabular-nums;white-space:nowrap}
-.stats output{color:#fff1cf}
+.stats{display:flex;gap:clamp(6px,2vw,20px);align-items:center;font:700 clamp(.72rem,2.9vw,.97rem) ui-monospace,monospace;color:var(--mint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.flipper{position:relative;display:block;width:clamp(86px,26vw,124px);padding:4px 5px;color:var(--mint);background:#09171b;border:1px solid #397568;border-radius:5px;box-shadow:inset 0 0 8px #020b10}
+.flipper svg{display:block;width:100%;height:auto;aspect-ratio:29/7}
+.flipper path{fill:none;stroke:currentColor;stroke-width:.69;stroke-linecap:round}
+.flipper .unlit{opacity:.16}
+.flipper .lit{filter:drop-shadow(0 0 .48px #44ffb5)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .reserves{display:flex;align-items:center;gap:4px;min-height:16px}
 .reserve{width:clamp(10px,2.9vw,20px);height:6px;border-radius:2px;background:linear-gradient(#efffff 0 32%,var(--mint) 32% 76%,#309a98 76%);box-shadow:0 0 7px #84ffda60}
 html.touch-play,html.touch-play body{touch-action:none;overscroll-behavior:none}
@@ -60,12 +65,16 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  .touch-play header,.touch-play footer{width:min(100%,540px)}
  .touch-play .court{width:min(100%,480px,calc((100svh - 95px) * 6 / 7))}
 }
+@media(max-width:350px){.reserves{gap:3px}.actions button{padding-inline:5px}}
 </style>
 </head>
 <body>
 <main>
 <header>
-  <div class="stats" id="stats" hidden><span>PUNTAJE <output id="score">00000</output></span><span id="lives" class="reserves" role="img" aria-label="5 paletas de reserva"></span></div>
+  <div class="stats" id="stats" hidden><output class="flipper" aria-live="off">
+    <span class="visually-hidden" id="score">Puntaje: 00000</span>
+    <svg viewBox="0 0 29 7" aria-hidden="true"><path id="score-off" class="unlit"/><path id="score-on" class="lit"/></svg>
+  </output><span id="lives" class="reserves" role="img" aria-label="5 paletas de reserva"></span></div>
   <div class="actions"><button id="pause" type="button" hidden>Pausa</button><button id="sound" type="button" aria-pressed="true">Sonido: sí</button></div>
 </header>
 <section id="cover" class="menu-screen" aria-labelledby="title">
@@ -204,8 +213,34 @@ function makeBricks(){
   if(LEVELS[level].layout(row,col))bricks.push({x:LEFT+col*(BW+GAP),y:TOP+row*(BH+GAP),row,live:true});
  }
 }
+const DOT_DIGITS=[
+ "01110/11011/10001/10001/10001/11011/01110",
+ "00100/01100/00100/00100/00100/00100/01110",
+ "01110/10001/00001/00010/00100/01000/11111",
+ "11110/00001/00001/01110/00001/00001/11110",
+ "00010/00110/01010/10010/11111/00010/00010",
+ "11111/10000/10000/11110/00001/10001/01110",
+ "01110/10000/10000/11110/10001/10001/01110",
+ "11111/00001/00010/00100/01000/01000/01000",
+ "01110/10001/10001/01110/10001/10001/01110",
+ "01110/10001/10001/01111/00001/00001/01110",
+].map(digit=>digit.split("/"));
+function drawScore(){
+ const value=format(score);
+ $("score").textContent="Puntaje: "+value;
+ const off=[],on=[];
+ for(let i=0;i<value.length;i++){
+  const rows=DOT_DIGITS[Number(value[i])];
+  for(let row=0;row<7;row++)for(let col=0;col<5;col++){
+   const dot="M"+(6*i+col+.5)+" "+(row+.5)+"h.01";
+   (rows[row][col]==="1"?on:off).push(dot);
+  }
+ }
+ $("score-off").setAttribute("d",off.join(""));
+ $("score-on").setAttribute("d",on.join(""));
+}
 function hud(){
- $("score").textContent=format(score);
+ drawScore();
  const display=$("lives");
  if(display.children.length===lives)return;
  display.replaceChildren(...Array.from({length:lives},()=>{
