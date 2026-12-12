@@ -12,8 +12,27 @@ body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center
 main{width:min(720px,100%);padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:grid;justify-items:center;gap:8px}
 header,footer,.court{width:min(100%,540px,max(310px,calc((100svh - 116px) * .86)))}
 header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-.stats{display:flex;gap:clamp(10px,4vw,24px);align-items:baseline;font:700 clamp(.72rem,2.9vw,.97rem) ui-monospace,monospace;color:var(--mint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats{display:flex;gap:clamp(6px,2vw,20px);align-items:baseline;font:700 clamp(.72rem,2.9vw,.97rem) ui-monospace,monospace;color:var(--mint);font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats output{color:#fff1cf}
+.reserves{display:flex;align-items:center;gap:4px;min-height:16px}
+.reserve{width:clamp(10px,2.9vw,20px);height:6px;border-radius:2px;background:linear-gradient(#efffff 0 32%,var(--mint) 32% 76%,#309a98 76%);box-shadow:0 0 7px #84ffda60}
+html.touch-play,html.touch-play body{touch-action:none;overscroll-behavior:none}
+main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1fr auto}
+.in-menu header,.in-menu footer{width:100%}
+.in-menu header{justify-content:flex-end}
+.menu-screen{width:100%;align-self:center;display:grid;justify-items:center;text-align:center;gap:clamp(8px,2svh,20px);padding:4px 0 10px}
+.menu-screen h1{font-size:clamp(2.6rem,10vw,6rem)}
+.menu-screen .eyebrow{margin:0}
+.menu-art{width:min(80vw,390px,48svh);height:auto;overflow:visible;filter:drop-shadow(0 0 22px #995fff60)}
+.menu-buttons{display:grid;gap:8px;width:min(76%,260px)}
+.menu-buttons button{min-width:0;min-height:44px;margin:0!important;font:800 1.05rem ui-monospace,monospace;letter-spacing:.04em}
+.menu-tip{margin:0;color:#c7c5e3;font-size:.82rem}
+.mobile-tip{display:none}
+.level-list{display:grid;gap:7px;margin:16px 0}
+.level-list button{margin:0!important;padding-inline:14px;display:grid;grid-template-columns:2ch 1fr;text-align:left;gap:12px}
+.level-list button:disabled{opacity:.57;cursor:default}
+@media(pointer:coarse){.mobile-tip{display:inline}.desktop-tip{display:none}}
+@media(max-height:480px) and (orientation:landscape){.menu-screen{grid-template-columns:1fr 1fr;gap:8px 12px}.menu-screen h1,.menu-screen .eyebrow,.menu-tip{grid-column:1/-1}.menu-art{width:min(34vw,56svh)}.menu-buttons{align-self:center}}
 .actions{display:flex;gap:6px}
 button{font:650 .87rem system-ui,sans-serif;color:#f6f2ff;background:#201e40;border:1px solid #716ba1;border-radius:7px;padding:7px 10px;min-height:37px;cursor:pointer;touch-action:manipulation}
 button:hover{border-color:var(--mint)} button:focus-visible{outline:3px solid #fef3c6;outline-offset:3px}
@@ -35,20 +54,39 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
 <body>
 <main>
 <header>
-  <div class="stats"><span>PUNTAJE <output id="score">00000</output></span><span>VIDAS <output id="lives">3</output></span></div>
+  <div class="stats" id="stats" hidden><span>PUNTAJE <output id="score">00000</output></span><span id="lives" class="reserves" role="img" aria-label="5 paletas de reserva"></span></div>
   <div class="actions"><button id="pause" type="button" hidden>Pausa</button><button id="sound" type="button" aria-pressed="true">Sonido: sí</button></div>
 </header>
-<div class="court">
-  <canvas id="canvas" width="600" height="700" tabindex="0" aria-label="Campo de Arcanoid. Mové la paleta con las flechas o arrastrando. Lanzá con espacio o un toque."></canvas>
-  <section id="cover" class="overlay" aria-labelledby="title">
-    <div class="panel">
-      <p class="eyebrow">◆ REBOTE DE NEÓN ◆</p>
-      <h1 id="title">ARCANOID</h1>
-      <p>Rompé todos los ladrillos sin dejar caer la bola. Tenés tres vidas.</p>
-      <button id="play" class="play" type="button">JUGAR</button>
-      <p>← → o A/D para moverte · Espacio para lanzar<br>En el celu: la paleta sigue tu dedo</p>
-    </div>
-  </section>
+<section id="cover" class="menu-screen" aria-labelledby="title">
+  <h1 id="title">ARCANOID</h1>
+  <p class="eyebrow">◆ REBOTE DE NEÓN ◆</p>
+  <svg class="menu-art" viewBox="0 0 360 190" aria-hidden="true" shape-rendering="crispEdges">
+    <path d="M24 68H336M24 106H336M24 144H336M48 30v130m66-130v130m66-130v130m66-130v130m66-130v130" stroke="#7067c1" opacity=".25"/>
+    <g stroke="#fff" stroke-opacity=".45" stroke-width="2">
+      <path fill="#ff82c4" d="M44 29h62v20H44zm70 0h62v20h-62zm70 0h62v20h-62zm70 0h62v20h-62z"/>
+      <path fill="#9b8dff" d="M79 57h62v20H79zm70 0h62v20h-62zm70 0h62v20h-62z"/>
+      <path fill="#70d8ff" d="M114 85h62v20h-62zm70 0h62v20h-62z"/>
+    </g>
+    <path fill="#ff89c8" opacity=".25" d="M157 151l52-43-38 49z"/>
+    <circle cx="206" cy="113" r="8" fill="#fff2a4" shape-rendering="auto"/>
+    <path fill="#309a98" d="M124 158h112v20H124z"/><path fill="#84ffda" d="M124 153h112v17H124z"/><path fill="#efffff" d="M130 155h100v3H130z"/>
+  </svg>
+  <div class="menu-buttons">
+    <button id="play" class="play" type="button">JUGAR</button>
+    <button id="level-menu" type="button">NIVELES</button>
+  </div>
+  <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Espacio para lanzar</span><span class="mobile-tip">Mantené tocado un lado para moverte · Tocá para lanzar</span></p>
+</section>
+<section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
+  <div class="panel">
+    <h2 id="levels-title">NIVELES</h2>
+    <p>Elegí un nivel que ya hayas alcanzado.</p>
+    <div id="level-list" class="level-list"></div>
+    <button id="level-back" type="button">Volver</button>
+  </div>
+</section>
+<div class="court" id="court" hidden>
+  <canvas id="canvas" width="600" height="700" tabindex="0" aria-label="Campo de Arcanoid. Usá las flechas o mantené tocada la mitad izquierda o derecha. Lanzá con espacio o un toque."></canvas>
   <section id="result" class="overlay" aria-labelledby="result-title" hidden>
     <div class="panel">
       <p class="eyebrow">◆ ARCANOID ◆</p>
@@ -69,9 +107,18 @@ const canvas=$("canvas"), ctx=canvas.getContext("2d",{alpha:false});
 const W=600,H=700,R=7,PY=657,PW=104,PH=15,STEP=1/120;
 const COLORS=["#ff82c4","#ffad78","#f8df8b","#79ffd0","#70d8ff","#a69bff"];
 const ROWS=6,COLS=9,LEFT=25,TOP=105,BW=54,BH=24,GAP=8;
+const RESERVES=5, MUSIC_GAIN=.74;
+const LEVELS=[
+ {name:"Rebote de neón",colors:COLORS,layout:()=>true,speed:385},
+ {name:"Circuito violeta",colors:["#f1aaff","#cc8dff","#b477ff","#8d8cff","#7fcaff","#9b8dff"],layout:(r,c)=>c>=Math.abs(r-2)&&c<=8-Math.abs(r-2),speed:417},
+ {name:"Pulso carmesí",colors:["#ff728d","#ff9b69","#ffd078","#ff616f","#e378d2","#af72ff"],layout:(r,c)=>(r+c)%2===0||r===0||c===4,speed:448}
+];
+const progressKey="arcanoid-level-unlocked-v1";
+let level=0, unlocked=0;
+try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
-let state="cover", beforePause="ready", x=(W-PW)/2, lives=3, score=0, bricks=[], particles=[], sound=true, audio;
-let touchId=null, musicBus=null, effectsBus=null, nextNote=0, musicBeat=0;
+let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bricks=[], particles=[], sound=true, audio;
+let touchId=null, touchDir=0, musicBus=null, effectsBus=null, nextNote=0, musicBeat=0;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, last=0, debt=0;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const format=n=>String(n).padStart(5,"0");
@@ -97,7 +144,7 @@ function wake(){
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(Audio&&!audio){
    audio=new Audio();
-   musicBus=audio.createGain();musicBus.gain.value=.55;musicBus.connect(audio.destination);
+   musicBus=audio.createGain();musicBus.gain.value=MUSIC_GAIN;musicBus.connect(audio.destination);
    effectsBus=audio.createGain();effectsBus.connect(audio.destination);
   }
   if(audio?.state==="suspended"||audio?.state==="interrupted")audio.resume().catch(()=>{});
@@ -117,7 +164,7 @@ function scheduleMusic(){
  if(nextNote<now)nextNote=now+.025;
  while(nextNote<now+.11){
   const n=LEAD[musicBeat];
-  if(n>=0)tone(musicBus,nextNote,hz(n),.15,"square",.035);
+  if(n>=0)tone(musicBus,nextNote,hz(n),.21,"square",.048);
   if(musicBeat%4===0)tone(musicBus,nextNote,hz(BASS[musicBeat/4]),.30,"triangle",.055);
   musicBeat=(musicBeat+1)%LEAD.length;nextNote+=.245;
  }
@@ -142,28 +189,68 @@ function effect(kind){
 }
 function makeBricks(){
  bricks=[];
- for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++)bricks.push({x:LEFT+col*(BW+GAP),y:TOP+row*(BH+GAP),row,live:true});
+ for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
+  if(LEVELS[level].layout(row,col))bricks.push({x:LEFT+col*(BW+GAP),y:TOP+row*(BH+GAP),row,live:true});
+ }
 }
-function hud(){$("score").textContent=format(score);$("lives").textContent=lives}
+function hud(){
+ $("score").textContent=format(score);
+ const display=$("lives");
+ if(display.children.length===lives)return;
+ display.replaceChildren(...Array.from({length:lives},()=>{
+  const icon=document.createElement("span");icon.className="reserve";icon.setAttribute("aria-hidden","true");return icon;
+ }));
+ display.setAttribute("aria-label",lives===1?"1 paleta de reserva":lives+" paletas de reserva");
+}
+function clearTouch(){touchId=null;touchDir=0}
+function showScreen(which){
+ const inGame=which==="game";
+ document.querySelector("main").classList.toggle("in-menu",!inGame);
+ document.documentElement.classList.toggle("touch-play",inGame);
+ $("court").hidden=$("stats").hidden=!inGame;
+ $("cover").hidden=which!=="cover";$("levels").hidden=which!=="levels";
+ $("result").hidden=true;$("pause").hidden=!inGame;
+}
 function alignBall(){ball.x=x+PW/2;ball.y=PY-12}
-function showReady(){state="ready";x=(W-PW)/2;alignBall();ball.vx=ball.vy=0}
-function start(){
- wake(); makeBricks();particles=[];score=0;lives=3;hud();showReady();
- $("cover").hidden=true;$("result").hidden=true;$("pause").hidden=false;
+function showReady(){state="ready";clearTouch();x=(W-PW)/2;alignBall();ball.vx=ball.vy=0}
+function start(index=0,carry=false){
+ wake();level=index;makeBricks();particles=[];keys.clear();
+ if(!carry){score=0;lives=RESERVES;}
+ hud();showReady();showScreen("game");
  canvas.focus({preventScroll:true});
 }
-function showCover(){
- state="cover";keys.clear();particles=[];makeBricks();score=0;lives=3;hud();x=(W-PW)/2;alignBall();
- $("cover").hidden=false;$("result").hidden=true;$("pause").hidden=true;$("play").focus({preventScroll:true});
+function showCover(focus=true){
+ state="cover";keys.clear();clearTouch();showScreen("cover");
+ if(focus)$("play").focus({preventScroll:true});
 }
-function launch(){if(state!=="ready")return;state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-385;effect("launch")}
+function showLevels(){
+ state="levels";showScreen("levels");
+ const buttons=LEVELS.map((item,i)=>{
+  const button=document.createElement("button");button.type="button";button.disabled=i>unlocked;
+  const number=document.createElement("span"), name=document.createElement("span");
+  number.textContent=String(i+1);name.textContent=item.name+(button.disabled?" · Bloqueado":"");
+  button.append(number,name);button.addEventListener("click",()=>start(i));return button;
+ });
+ $("level-list").replaceChildren(...buttons);buttons[0].focus({preventScroll:true});
+}
+function launch(){
+ if(state!=="ready")return;
+ state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-LEVELS[level].speed;effect("launch");
+}
 function panel(title,detail,button){
  $("result-title").textContent=title;$("result-detail").textContent=detail;$("again").textContent=button;
  $("result").hidden=false;$("again").focus({preventScroll:true});
 }
 function end(won){
- state=won?"win":"lost";keys.clear();$("pause").hidden=true;
- panel(won?"¡Nivel completado!":"GAME OVER","Puntaje final: "+format(score),"Jugar de nuevo");
+ state=won?"win":"lost";keys.clear();clearTouch();$("pause").hidden=true;
+ const advances=won&&level<LEVELS.length-1;
+ if(advances&&unlocked<level+1){
+  unlocked=level+1;
+  try{localStorage.setItem(progressKey,String(unlocked));}catch(_){}
+ }
+ panel(won?(advances?"¡Nivel completado!":"¡Ganaste!"):"GAME OVER",
+       (advances?"Próximo: "+LEVELS[level+1].name+" · Puntaje: ":"Puntaje final: ")+format(score),
+       advances?"Siguiente nivel":"Jugar de nuevo");
  effect(won?"win":"loss");
 }
 function togglePause(){
@@ -171,15 +258,15 @@ function togglePause(){
   state=beforePause;$("result").hidden=true;$("pause").hidden=false;canvas.focus({preventScroll:true});return;
  }
  if(state!=="playing"&&state!=="ready")return;
- beforePause=state;state="paused";keys.clear();$("pause").hidden=true;panel("En pausa","Tomate un respiro.","Continuar");
+ beforePause=state;state="paused";keys.clear();clearTouch();$("pause").hidden=true;panel("En pausa","Tomate un respiro.","Continuar");
 }
 function burst(b){
- for(let i=0;i<7;i++){const a=i*6.283/7+.3;particles.push({x:b.x+BW/2,y:b.y+BH/2,vx:Math.cos(a)*100,vy:Math.sin(a)*110,t:.26,color:COLORS[b.row]})}
+ for(let i=0;i<7;i++){const a=i*6.283/7+.3;particles.push({x:b.x+BW/2,y:b.y+BH/2,vx:Math.cos(a)*100,vy:Math.sin(a)*110,t:.26,color:LEVELS[level].colors[b.row]})}
 }
 function step(dt){
  if(state!=="ready"&&state!=="playing")return;
  const left=keys.has("arrowleft")||keys.has("a"), right=keys.has("arrowright")||keys.has("d");
- x=clamp(x+(Number(right)-Number(left))*530*dt,9,W-PW-9);
+ x=clamp(x+(touchDir||Number(right)-Number(left))*530*dt,9,W-PW-9);
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt}
  particles=particles.filter(p=>p.t>0);
  if(state==="ready"){alignBall();return}
@@ -205,7 +292,7 @@ function step(dt){
   break;
  }
  if(state==="playing"&&ball.y>H+R){
-  lives--; hud(); if(lives===0)end(false);else{effect("loss");showReady();}
+  if(lives===0)end(false);else{lives--;hud();effect("loss");showReady();}
  }
 }
 function draw(){
@@ -214,7 +301,7 @@ function draw(){
  for(const b of bricks){
   if(!b.live)continue;
   ctx.fillStyle="#05081a";ctx.fillRect(b.x+2,b.y+4,BW,BH);
-  ctx.fillStyle=COLORS[b.row];ctx.fillRect(b.x,b.y,BW,BH);
+  ctx.fillStyle=LEVELS[level].colors[b.row];ctx.fillRect(b.x,b.y,BW,BH);
   ctx.fillStyle="#fff8";ctx.fillRect(b.x+2,b.y+2,BW-4,3);
   ctx.fillStyle="#10122548";ctx.fillRect(b.x,b.y+BH-5,BW,5);
  }
@@ -233,20 +320,22 @@ function tick(now){
  if(!last)last=now;
  const dt=Math.min((now-last)/1000,.05);last=now;debt+=dt;
  for(;debt>=STEP;debt-=STEP)step(STEP);
- draw();scheduleMusic();requestAnimationFrame(tick);
+ if(!$("court").hidden)draw();scheduleMusic();requestAnimationFrame(tick);
 }
-$("play").addEventListener("click",start);
+$("play").addEventListener("click",()=>start());
+$("level-menu").addEventListener("click",showLevels);
+$("level-back").addEventListener("click",()=>showCover());
 $("pause").addEventListener("click",togglePause);
-$("again").addEventListener("click",()=>state==="paused"?togglePause():start());
-$("home").addEventListener("click",showCover);
+$("again").addEventListener("click",()=>state==="paused"?togglePause():state==="win"&&level<LEVELS.length-1?start(level+1,true):start(level));
+$("home").addEventListener("click",()=>showCover());
 $("sound").addEventListener("click",()=>{
  sound=!sound;$("sound").setAttribute("aria-pressed",String(sound));$("sound").textContent=sound?"Sonido: sí":"Sonido: no";
  if(sound)wake();
- if(musicBus)musicBus.gain.value=sound ? .55 : 0;
+ if(musicBus)musicBus.gain.value=sound ? MUSIC_GAIN : 0;
  if(effectsBus)effectsBus.gain.value=sound?1:0;
  if(!sound)nextNote=0;
 });
-for(const gesture of ["pointerup","touchend","keydown"]){
+for(const gesture of ["pointerup","touchend","keydown","click"]){
  document.addEventListener(gesture,e=>{if(e.isTrusted)wake()},{capture:true,passive:true});
 }
 function movePointer(e){
@@ -255,32 +344,48 @@ function movePointer(e){
  if(state==="ready")alignBall();
 }
 canvas.addEventListener("pointerdown",e=>{
- if(state!=="ready"&&state!=="playing")return;
- if(e.pointerType!=="mouse"){
-  if(touchId!==null)return;
-  touchId=e.pointerId;
-  canvas.setPointerCapture?.(e.pointerId);
- }
+ if(e.pointerType!=="mouse"||(state!=="ready"&&state!=="playing"))return;
  wake();movePointer(e);launch();
 });
-canvas.addEventListener("pointermove",e=>{
- if(e.pointerType==="mouse"||e.pointerId===touchId)movePointer(e);
+canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")movePointer(e)});
+const directionAt=x=>x<document.documentElement.clientWidth/2?-1:1;
+document.addEventListener("pointerdown",e=>{
+ if(e.pointerType==="mouse"||touchId!==null||(state!=="ready"&&state!=="playing"))return;
+ if(e.target.closest("button,a,input,[role=button]"))return;
+ touchId=e.pointerId;touchDir=directionAt(e.clientX);
+ e.target.setPointerCapture?.(e.pointerId);
+ launch();
 });
+document.addEventListener("pointermove",e=>{if(e.pointerId===touchId)touchDir=directionAt(e.clientX);});
 for(const ev of ["pointerup","pointercancel","lostpointercapture"]){
- canvas.addEventListener(ev,e=>{if(e.pointerId===touchId)touchId=null;});
+ document.addEventListener(ev,e=>{if(e.pointerId===touchId)clearTouch();});
 }
 addEventListener("keydown",e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return;
  const k=e.key.toLowerCase();
+ if(state==="cover"||state==="levels"){
+  if(state==="levels"&&k==="escape"){e.preventDefault();showCover();return;}
+  const options=state==="cover"?[$("play"),$("level-menu")]:[...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back")];
+  if(k==="arrowup"||k==="arrowdown"){
+   e.preventDefault();const i=options.indexOf(document.activeElement);
+   options[i<0?(k==="arrowup"?options.length-1:0):(i+(k==="arrowup"?-1:1)+options.length)%options.length].focus();
+  }else if(k==="enter"&&!e.repeat&&!document.activeElement?.matches("button")){
+   e.preventDefault();options[0].click();
+  }
+  return;
+ }
  if(["arrowleft","arrowright","a","d"," ","escape","p"].includes(k)&&(state==="ready"||state==="playing"||state==="paused")){
   e.preventDefault();keys.add(k);
   if(!e.repeat){if(k===" ")launch();if(k==="escape"||k==="p")togglePause();}
  }
 });
 addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
-addEventListener("blur",()=>{keys.clear();touchId=null;});
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&state==="playing")togglePause()});
-makeBricks();alignBall();requestAnimationFrame(tick);
+addEventListener("blur",()=>{keys.clear();clearTouch();});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTouch();if(state==="playing")togglePause()}});
+showCover(false);
+// Autoplay works where permitted; real taps/keys unlock it on fresh mobile visits.
+wake();
+requestAnimationFrame(tick);
 </script>
 </body>
 </html>
