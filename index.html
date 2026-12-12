@@ -207,13 +207,32 @@ function scheduleMusic(){
   musicBeat=(musicBeat+1)%(THEME.length*8);nextNote+=EIGHTH;
  }
 }
+// PSG-style square wave with discrete timer and volume steps, not a sampled hit.
+const brickClock=1500000/16;
+const psgPitch=f=>brickClock/Math.max(1,Math.round(brickClock/f));
+function brickHit(engine,out,t,row){
+ const pitch=hz(BRICK_NOTES[row]);
+ const osc=engine.createOscillator(), env=engine.createGain(), speaker=engine.createBiquadFilter();
+ osc.type="square";
+ osc.frequency.setValueAtTime(psgPitch(pitch*1.34),t);
+ osc.frequency.setValueAtTime(psgPitch(pitch),t+.007);
+ osc.frequency.setValueAtTime(psgPitch(pitch*.78),t+.039);
+ env.gain.setValueAtTime(0,t);
+ env.gain.linearRampToValueAtTime(.14,t+.0015);
+ env.gain.setValueAtTime(.097,t+.012);
+ env.gain.setValueAtTime(.047,t+.033);
+ env.gain.setValueAtTime(.021,t+.051);
+ env.gain.linearRampToValueAtTime(0,t+.068);
+ speaker.type="lowpass";speaker.frequency.value=4400;speaker.Q.value=.55;
+ osc.connect(env);env.connect(speaker);speaker.connect(out);
+ osc.onended=()=>{osc.disconnect();env.disconnect();speaker.disconnect();};
+ osc.start(t);osc.stop(t+.073);
+}
 function effect(kind,row){
  if(!sound||audio?.state!=="running"||!effectsBus)return;
  const t=audio.currentTime;
  if(kind==="brick"){
-  const pitch=hz(BRICK_NOTES[row]);
-  tone(effectsBus,t,pitch,.10,"square",.070,pitch*.85);
-  tone(effectsBus,t+.032,pitch*1.5,.078,"triangle",.073,pitch*1.23);
+  brickHit(audio,effectsBus,t,row);
  }else if(kind==="paddle"){
   tone(effectsBus,t,480,.083,"square",.115,285);
  }else if(kind==="wall"){
