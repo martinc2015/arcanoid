@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0920">
+<title>ARCANOID · Rebote de neón</title>
+<style>
+:root{color-scheme:dark;--ink:#0a0920;--mint:#84ffda;--pink:#ff89c8;--violet:#9b8dff;--line:#555188;font-family:system-ui,sans-serif}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;color:#f6f2ff;background:radial-gradient(ellipse at 25% 10%,#302055,transparent 56%),radial-gradient(ellipse at 90% 100%,#172947,transparent 62%),var(--ink)}
+main{width:min(720px,100%);padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:grid;justify-items:center;gap:8px}
+header,footer,.court{width:min(100%,540px,max(310px,calc((100svh - 116px) * .86)))}
+header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.stats{display:flex;gap:clamp(10px,4vw,24px);align-items:baseline;font:700 clamp(.72rem,2.9vw,.97rem) ui-monospace,monospace;color:var(--mint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats output{color:#fff1cf}
+.actions{display:flex;gap:6px}
+button{font:650 .87rem system-ui,sans-serif;color:#f6f2ff;background:#201e40;border:1px solid #716ba1;border-radius:7px;padding:7px 10px;min-height:37px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--mint)} button:focus-visible{outline:3px solid #fef3c6;outline-offset:3px}
+.court{position:relative;aspect-ratio:6/7;border:1px solid #6d73b1;border-radius:13px;overflow:hidden;box-shadow:0 0 34px #6467fa40;background:#10122c}
+canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:auto}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding:12px;text-align:center;background:linear-gradient(#09091dcc,#151132e8)}
+.panel{width:min(100%,360px);padding:clamp(12px,4vw,30px);border:1px solid #6864a8;border-radius:13px;background:#171730e8;box-shadow:0 12px 50px #050416bb}
+.eyebrow{margin:0 0 8px;color:var(--mint);font:800 clamp(.64rem,2.4vw,.78rem) ui-monospace,monospace;letter-spacing:.19em}
+h1,h2{margin:0;line-height:1;text-wrap:balance}
+h1{font:1000 clamp(1.95rem,8vw,3.55rem) ui-monospace,monospace;letter-spacing:-.08em;text-shadow:2px 2px #9156f6,-2px 0 #25c9b9;color:#fff2e7}
+h2{font-size:clamp(1.35rem,5vw,2rem)}
+.panel p:not(.eyebrow){margin:12px 0 17px;color:#ddd4f6;font-size:clamp(.76rem,2.8vw,.95rem);line-height:1.35}
+.play{min-width:70%;min-height:43px;background:var(--mint);border-color:var(--mint);color:#102831;font-weight:850}
+.panel button+button{margin-top:8px}
+footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overflow-wrap:anywhere}
+@media(max-height:580px) and (orientation:landscape){main{gap:4px}.panel{padding:10px} .panel p:not(.eyebrow){margin:6px 0 9px}header,footer,.court{width:min(100%,480px,max(210px,calc((100svh - 68px) * .86)))}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="stats"><span>PUNTAJE <output id="score">00000</output></span><span>VIDAS <output id="lives">3</output></span></div>
+  <div class="actions"><button id="pause" type="button" hidden>Pausa</button><button id="sound" type="button" aria-pressed="true">Sonido: sí</button></div>
+</header>
+<div class="court">
+  <canvas id="canvas" width="600" height="700" tabindex="0" aria-label="Campo de Arcanoid. Mové la paleta con las flechas o arrastrando. Lanzá con espacio o un toque."></canvas>
+  <section id="cover" class="overlay" aria-labelledby="title">
+    <div class="panel">
+      <p class="eyebrow">◆ REBOTE DE NEÓN ◆</p>
+      <h1 id="title">ARCANOID</h1>
+      <p>Rompé todos los ladrillos sin dejar caer la bola. Tenés tres vidas.</p>
+      <button id="play" class="play" type="button">JUGAR</button>
+      <p>← → o A/D para moverte · Espacio para lanzar<br>En el celu: tocá y arrastrá</p>
+    </div>
+  </section>
+  <section id="result" class="overlay" aria-labelledby="result-title" hidden>
+    <div class="panel">
+      <p class="eyebrow">◆ ARCANOID ◆</p>
+      <h2 id="result-title"></h2><p id="result-detail"></p>
+      <button id="again" class="play" type="button"></button>
+      <button id="home" type="button">Volver al menú</button>
+    </div>
+  </section>
+</div>
+<footer id="build">Versión local</footer>
+</main>
+<script>
+"use strict";
+const BUILD = {"version":"","published":"","author":""};
+const $=id=>document.getElementById(id);
+if(BUILD.version)$("build").textContent="Versión "+BUILD.version+" · Publicado "+BUILD.published+" (Córdoba AR) · GitHub: "+BUILD.author;
+const canvas=$("canvas"), ctx=canvas.getContext("2d",{alpha:false});
+const W=600,H=700,R=7,PY=657,PW=104,PH=15,STEP=1/120;
+const COLORS=["#ff82c4","#ffad78","#f8df8b","#79ffd0","#70d8ff","#a69bff"];
+const ROWS=6,COLS=9,LEFT=25,TOP=105,BW=54,BH=24,GAP=8;
+const keys=new Set();
+let state="cover", beforePause="ready", x=(W-PW)/2, lives=3, score=0, bricks=[], particles=[], sound=true, audio;
+let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, last=0, debt=0;
+const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
+const format=n=>String(n).padStart(5,"0");
+const backdrop=document.createElement("canvas");backdrop.width=W;backdrop.height=H;
+const bg=backdrop.getContext("2d");
+const gradient=bg.createLinearGradient(0,0,W,H);gradient.addColorStop(0,"#211740");gradient.addColorStop(1,"#0c162a");
+bg.fillStyle=gradient;bg.fillRect(0,0,W,H);
+bg.strokeStyle="rgba(148,137,255,.09)";bg.beginPath();
+for(let i=0;i<W;i+=32){bg.moveTo(i,0);bg.lineTo(i,H)}
+for(let i=0;i<H;i+=32){bg.moveTo(0,i);bg.lineTo(W,i)}
+bg.stroke();
+bg.fillStyle="#b6a9fd";for(let i=0;i<55;i++)bg.fillRect((i*173+31)%W,(i*i*71+17)%H,i%7?1:2,i%7?1:2);
+const stars=bg.createRadialGradient(300,205,20,300,205,405);stars.addColorStop(0,"#aa67fb29");stars.addColorStop(1,"#aa67fb00");
+bg.fillStyle=stars;bg.fillRect(0,0,W,H);
+function wake(){
+ if(!sound)return;
+ try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio&&!audio)audio=new Audio();if(audio?.state==="suspended")audio.resume().catch(()=>{});}catch(_){}
+}
+function beep(f,dt=.06,type="triangle",vol=.06){
+ if(!sound||audio?.state!=="running")return;
+ const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();
+ o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.72,t+dt);
+ g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dt);
+ o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+dt);
+}
+function makeBricks(){
+ bricks=[];
+ for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++)bricks.push({x:LEFT+col*(BW+GAP),y:TOP+row*(BH+GAP),row,live:true});
+}
+function hud(){$("score").textContent=format(score);$("lives").textContent=lives}
+function alignBall(){ball.x=x+PW/2;ball.y=PY-12}
+function showReady(){state="ready";x=(W-PW)/2;alignBall();ball.vx=ball.vy=0}
+function start(){
+ wake(); makeBricks();particles=[];score=0;lives=3;hud();showReady();
+ $("cover").hidden=true;$("result").hidden=true;$("pause").hidden=false;
+ canvas.focus({preventScroll:true});
+}
+function showCover(){
+ state="cover";keys.clear();particles=[];makeBricks();score=0;lives=3;hud();x=(W-PW)/2;alignBall();
+ $("cover").hidden=false;$("result").hidden=true;$("pause").hidden=true;$("play").focus({preventScroll:true});
+}
+function launch(){if(state!=="ready")return;state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-385;beep(380)}
+function panel(title,detail,button){
+ $("result-title").textContent=title;$("result-detail").textContent=detail;$("again").textContent=button;
+ $("result").hidden=false;$("again").focus({preventScroll:true});
+}
+function end(won){
+ state=won?"win":"lost";keys.clear();$("pause").hidden=true;
+ panel(won?"¡Nivel completado!":"GAME OVER","Puntaje final: "+format(score),"Jugar de nuevo");
+ beep(won?850:130,.24);
+}
+function togglePause(){
+ if(state==="paused"){
+  state=beforePause;$("result").hidden=true;$("pause").hidden=false;canvas.focus({preventScroll:true});return;
+ }
+ if(state!=="playing"&&state!=="ready")return;
+ beforePause=state;state="paused";keys.clear();$("pause").hidden=true;panel("En pausa","Tomate un respiro.","Continuar");
+}
+function burst(b){
+ for(let i=0;i<7;i++){const a=i*6.283/7+.3;particles.push({x:b.x+BW/2,y:b.y+BH/2,vx:Math.cos(a)*100,vy:Math.sin(a)*110,t:.26,color:COLORS[b.row]})}
+}
+function step(dt){
+ if(state!=="ready"&&state!=="playing")return;
+ const left=keys.has("arrowleft")||keys.has("a"), right=keys.has("arrowright")||keys.has("d");
+ x=clamp(x+(Number(right)-Number(left))*530*dt,9,W-PW-9);
+ for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt}
+ particles=particles.filter(p=>p.t>0);
+ if(state==="ready"){alignBall();return}
+ const ox=ball.x,oy=ball.y;
+ ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
+ if(ball.x<R){ball.x=R;ball.vx=Math.abs(ball.vx);beep(270)}
+ if(ball.x>W-R){ball.x=W-R;ball.vx=-Math.abs(ball.vx);beep(270)}
+ if(ball.y<R){ball.y=R;ball.vy=Math.abs(ball.vy);beep(320)}
+ if(ball.vy>0&&oy+R<=PY+1&&ball.y+R>=PY&&ball.x+R>=x&&ball.x-R<=x+PW){
+  const angle=clamp((ball.x-x-PW/2)/(PW/2),-1,1)*1.05;
+  const speed=Math.min(675,Math.max(410,Math.hypot(ball.vx,ball.vy)));
+  ball.vx=speed*Math.sin(angle);if(Math.abs(ball.vx)<48)ball.vx=48*(ball.x<x+PW/2?-1:1);
+  ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);ball.y=PY-R-.1;beep(430);
+ }
+ for(const b of bricks){
+  if(!b.live||ball.x+R<b.x||ball.x-R>b.x+BW||ball.y+R<b.y||ball.y-R>b.y+BH)continue;
+  b.live=false;score+=10*(ROWS-b.row);hud();burst(b);beep(580+b.row*55);
+  if((ox+R<=b.x&&ball.vx>0)||(ox-R>=b.x+BW&&ball.vx<0))ball.vx=-ball.vx;
+  else ball.vy=-ball.vy;
+  const speed=Math.hypot(ball.vx,ball.vy), factor=Math.min(675,speed+7)/speed;
+  ball.vx*=factor;ball.vy*=factor;
+  if(!bricks.some(k=>k.live))end(true);
+  break;
+ }
+ if(state==="playing"&&ball.y>H+R){
+  lives--; hud(); if(lives===0)end(false);else{beep(145,.18);showReady();}
+ }
+}
+function draw(){
+ ctx.drawImage(backdrop,0,0);
+ ctx.strokeStyle="#7b83ce70";ctx.strokeRect(8.5,8.5,W-17,H-17);
+ for(const b of bricks){
+  if(!b.live)continue;
+  ctx.fillStyle="#05081a";ctx.fillRect(b.x+2,b.y+4,BW,BH);
+  ctx.fillStyle=COLORS[b.row];ctx.fillRect(b.x,b.y,BW,BH);
+  ctx.fillStyle="#fff8";ctx.fillRect(b.x+2,b.y+2,BW-4,3);
+  ctx.fillStyle="#10122548";ctx.fillRect(b.x,b.y+BH-5,BW,5);
+ }
+ for(const p of particles){ctx.globalAlpha=Math.min(1,p.t*4);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,5,5)}
+ ctx.globalAlpha=1;
+ ctx.fillStyle="#171a3f";ctx.fillRect(x+3,PY+4,PW,PH);
+ ctx.fillStyle="#84ffda";ctx.fillRect(x,PY,PW,PH);
+ ctx.fillStyle="#efffff";ctx.fillRect(x+5,PY+2,PW-10,3);
+ ctx.fillStyle="#fff2a4";ctx.beginPath();ctx.arc(ball.x,ball.y,R,0,Math.PI*2);ctx.fill();
+ if(state==="ready"){
+  ctx.fillStyle="#f4ecff";ctx.textAlign="center";ctx.font="600 25px system-ui";
+  ctx.fillText(matchMedia("(pointer:coarse)").matches?"Tocá para lanzar":"Espacio o clic para lanzar",W/2,H*.73);
+ }
+}
+function tick(now){
+ if(!last)last=now;
+ const dt=Math.min((now-last)/1000,.05);last=now;debt+=dt;
+ for(;debt>=STEP;debt-=STEP)step(STEP);
+ draw();requestAnimationFrame(tick);
+}
+$("play").addEventListener("click",start);
+$("pause").addEventListener("click",togglePause);
+$("again").addEventListener("click",()=>state==="paused"?togglePause():start());
+$("home").addEventListener("click",showCover);
+$("sound").addEventListener("click",()=>{
+ sound=!sound;$("sound").setAttribute("aria-pressed",String(sound));$("sound").textContent=sound?"Sonido: sí":"Sonido: no";
+ if(sound)wake();
+});
+function movePointer(e){
+ if(state!=="ready"&&state!=="playing")return;
+ const r=canvas.getBoundingClientRect();x=clamp((e.clientX-r.left)*W/r.width-PW/2,9,W-PW-9);
+ if(state==="ready")alignBall();
+}
+canvas.addEventListener("pointerdown",e=>{wake();movePointer(e);canvas.setPointerCapture?.(e.pointerId);launch()});
+canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||e.buttons)movePointer(e)});
+addEventListener("keydown",e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ const k=e.key.toLowerCase();
+ if(["arrowleft","arrowright","a","d"," ","escape","p"].includes(k)&&(state==="ready"||state==="playing"||state==="paused")){
+  e.preventDefault();keys.add(k);
+  if(!e.repeat){if(k===" ")launch();if(k==="escape"||k==="p")togglePause();}
+ }
+});
+addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
+addEventListener("blur",()=>keys.clear());
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&state==="playing")togglePause()});
+makeBricks();alignBall();requestAnimationFrame(tick);
+</script>
+</body>
+</html>
