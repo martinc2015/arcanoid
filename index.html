@@ -31,7 +31,14 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .level-list{display:grid;gap:7px;margin:16px 0}
 .level-list button{margin:0!important;padding-inline:14px;display:grid;grid-template-columns:2ch 1fr;text-align:left;gap:12px}
 .level-list button:disabled{opacity:.57;cursor:default}
-@media(pointer:coarse){.mobile-tip{display:inline}.desktop-tip{display:none}}
+@media(pointer:coarse){
+ .mobile-tip{display:inline}.desktop-tip{display:none}
+ #build,.touch-play main{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+ .touch-play main{min-height:100svh;grid-template-rows:1fr auto auto 1fr auto}
+ .touch-play header{grid-row:2}
+ .touch-play .court{grid-row:3}
+ .touch-play #build{grid-row:5;pointer-events:none}
+}
 @media(max-height:480px) and (orientation:landscape){.menu-screen{grid-template-columns:1fr 1fr;gap:8px 12px}.menu-screen h1,.menu-screen .eyebrow,.menu-tip{grid-column:1/-1}.menu-art{width:min(34vw,56svh)}.menu-buttons{align-self:center}}
 .actions{display:flex;gap:6px}
 button{font:650 .87rem system-ui,sans-serif;color:#f6f2ff;background:#201e40;border:1px solid #716ba1;border-radius:7px;padding:7px 10px;min-height:37px;cursor:pointer;touch-action:manipulation}
@@ -49,6 +56,10 @@ h2{font-size:clamp(1.35rem,5vw,2rem)}
 .panel button+button{margin-top:8px}
 footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overflow-wrap:anywhere}
 @media(max-height:580px) and (orientation:landscape){main{gap:4px}.panel{padding:10px} .panel p:not(.eyebrow){margin:6px 0 9px}header,footer,.court{width:min(100%,480px,max(210px,calc((100svh - 68px) * .86)))}}
+@media(pointer:coarse) and (max-height:580px) and (orientation:landscape){
+ .touch-play header,.touch-play footer{width:min(100%,540px)}
+ .touch-play .court{width:min(100%,480px,calc((100svh - 95px) * 6 / 7))}
+}
 </style>
 </head>
 <body>
@@ -348,6 +359,11 @@ canvas.addEventListener("pointerdown",e=>{
  wake();movePointer(e);launch();
 });
 canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")movePointer(e)});
+// Long presses on the touch play surface are directional controls, not browser actions.
+document.addEventListener("contextmenu",e=>{
+ if((state==="ready"||state==="playing")&&(e.pointerType==="touch"||matchMedia("(pointer:coarse)").matches)
+    &&!e.target.closest("button,a,input,[role=button]"))e.preventDefault();
+});
 const directionAt=x=>x<document.documentElement.clientWidth/2?-1:1;
 document.addEventListener("pointerdown",e=>{
  if(e.pointerType==="mouse"||touchId!==null||(state!=="ready"&&state!=="playing"))return;
