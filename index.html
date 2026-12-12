@@ -38,7 +38,7 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .level-list button:disabled{opacity:.57;cursor:default}
 @media(pointer:coarse){
  .mobile-tip{display:inline}.desktop-tip{display:none}
- #build,.touch-play main{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+ main,main *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  .touch-play main{min-height:100svh;grid-template-rows:1fr auto auto 1fr auto}
  .touch-play header{grid-row:2}
  .touch-play .court{grid-row:3}
@@ -394,10 +394,9 @@ canvas.addEventListener("pointerdown",e=>{
  wake();movePointer(e);launch();
 });
 canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")movePointer(e)});
-// Long presses on the touch play surface are directional controls, not browser actions.
-document.addEventListener("contextmenu",e=>{
- if((state==="ready"||state==="playing")&&(e.pointerType==="touch"||matchMedia("(pointer:coarse)").matches)
-    &&!e.target.closest("button,a,input,[role=button]"))e.preventDefault();
+// Touching or holding the game UI should not open the browser's text actions.
+document.querySelector("main").addEventListener("contextmenu",e=>{
+ if(e.pointerType==="touch"||(!e.pointerType&&matchMedia("(pointer:coarse)").matches))e.preventDefault();
 });
 const directionAt=x=>x<document.documentElement.clientWidth/2?-1:1;
 document.addEventListener("pointerdown",e=>{
