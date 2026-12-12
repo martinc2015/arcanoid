@@ -134,7 +134,7 @@ const COLORS=["#ff82c4","#ffad78","#f8df8b","#79ffd0","#70d8ff","#a69bff"];
 const COLS=9,TOP=105,BW=46,BH=24,GAP=8;
 const LEFT=(W-(COLS*BW+(COLS-1)*GAP))/2;
 const BRICK_NOTES=[88,86,84,81,79,76,74,72];
-const RESERVES=5, MUSIC_GAIN=.51;
+const RESERVES=5;
 const WATER=H-20, FALL_TIME=.24, SPLASH_TIME=1.05;
 // Original adaptations of the arcade motifs, arranged for this board's nine columns.
 const LEVELS=[
@@ -160,7 +160,7 @@ let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
 let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bricks=[], particles=[], sound=true, audio;
-let touchId=null, touchDir=0, musicBus=null, effectsBus=null, nextNote=0, musicBeat=0, splash=null;
+let touchId=null, touchDir=0, effectsBus=null, splashNoise=null, splash=null;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, last=0, debt=0;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const format=n=>String(n).padStart(5,"0");
@@ -175,18 +175,6 @@ bg.stroke();
 bg.fillStyle="#b6a9fd";for(let i=0;i<55;i++)bg.fillRect((i*173+31)%W,(i*i*71+17)%H,i%7?1:2,i%7?1:2);
 const stars=bg.createRadialGradient(300,205,20,300,205,405);stars.addColorStop(0,"#aa67fb29");stars.addColorStop(1,"#aa67fb00");
 bg.fillStyle=stars;bg.fillRect(0,0,W,H);
-// Sparse original arcade phrases: short square-wave arpeggios with room for the hits.
-const THEME=[
- {bass:43,lead:[67,70,74,null,79,null,74,null]},
- {bass:39,lead:[67,null,75,72,null,70,null,null]},
- {bass:41,lead:[65,69,72,null,77,null,72,null]},
- {bass:38,lead:[69,null,74,73,null,69,null,null]},
- {bass:43,lead:[67,70,74,null,79,null,82,null]},
- {bass:39,lead:[79,null,75,70,null,67,null,null]},
- {bass:41,lead:[69,null,72,77,null,75,72,null]},
- {bass:38,lead:[74,69,66,null,74,null,null,null]}
-];
-const EIGHTH=60/110/2;
 const hz=n=>440*Math.pow(2,(n-69)/12);
 function wake(){
  if(!sound)return;
@@ -194,7 +182,6 @@ function wake(){
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(Audio&&!audio){
    audio=new Audio();
-   musicBus=audio.createGain();musicBus.gain.value=MUSIC_GAIN;musicBus.connect(audio.destination);
    effectsBus=audio.createGain();effectsBus.connect(audio.destination);
   }
   if(audio?.state==="suspended"||audio?.state==="interrupted")audio.resume().catch(()=>{});
@@ -207,22 +194,6 @@ function tone(bus,t,f,dt,type,vol,to=f){
  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.006);
  g.gain.exponentialRampToValueAtTime(.0001,t+dt);
  o.connect(g);g.connect(bus);o.start(t);o.stop(t+dt+.01);
-}
-function scheduleMusic(){
- if(!sound||audio?.state!=="running"||!musicBus||document.hidden)return;
- const now=audio.currentTime;
- if(nextNote<now)nextNote=now+.025;
- while(nextNote<now+.11){
-  const bar=THEME[musicBeat>>3], beat=musicBeat%8, note=bar.lead[beat];
-  if(note!==null){
-   tone(musicBus,nextNote,psgPitch(hz(note)),beat===4?.18:.11,"square",.032);
-   if(beat===4)tone(musicBus,nextNote+.086,psgPitch(hz(note)),.069,"square",.011);
-  }
-  if(beat===0||beat===4){
-   tone(musicBus,nextNote,psgPitch(hz(bar.bass+(beat===4?7:0))),.18,"triangle",.063);
-  }
-  musicBeat=(musicBeat+1)%(THEME.length*8);nextNote+=EIGHTH;
- }
 }
 // PSG-style square wave with discrete timer and volume steps, not a sampled hit.
 const brickClock=1500000/16;
@@ -245,6 +216,38 @@ function brickHit(engine,out,t,row){
  osc.onended=()=>{osc.disconnect();env.disconnect();speaker.disconnect();};
  osc.start(t);osc.stop(t+.073);
 }
+function waterHit(t){
+ // A short spray of filtered noise, a low plop and two little bubbles.
+ if(!splashNoise){
+  const rate=audio.sampleRate;
+  splashNoise=audio.createBuffer(1,Math.ceil(rate*.34),rate);
+  const samples=splashNoise.getChannelData(0);
+  const spray=[[0,.048,.85],[.041,.042,.52],[.112,.035,.36],[.168,.025,.24]];
+  let rng=7231;
+  for(let i=0;i<samples.length;i++){
+   const at=i/rate;
+   let gain=0;
+   for(const [start,fall,peak] of spray){
+    const d=at-start;
+    if(d>=0)gain+=peak*Math.min(1,d/.008)*Math.exp(-d/fall);
+   }
+   rng=(Math.imul(rng,1664525)+1013904223)>>>0;
+   samples[i]=(rng/2147483648-1)*gain*Math.min(1,(samples.length-i)/(.025*rate));
+  }
+ }
+ const water=audio.createBufferSource(), filter=audio.createBiquadFilter(), gain=audio.createGain();
+ water.buffer=splashNoise;
+ filter.type="bandpass";filter.Q.value=.7;
+ filter.frequency.setValueAtTime(1850,t);
+ filter.frequency.exponentialRampToValueAtTime(620,t+.28);
+ gain.gain.value=.37;
+ water.connect(filter);filter.connect(gain);gain.connect(effectsBus);
+ water.onended=()=>{water.disconnect();filter.disconnect();gain.disconnect();};
+ water.start(t);
+ tone(effectsBus,t,155,.14,"sine",.105,74);
+ tone(effectsBus,t+.073,238,.082,"sine",.061,440);
+ tone(effectsBus,t+.151,330,.074,"sine",.045,570);
+}
 function effect(kind,row){
  if(!sound||audio?.state!=="running"||!effectsBus)return;
  const t=audio.currentTime;
@@ -259,13 +262,9 @@ function effect(kind,row){
   tone(effectsBus,t,psgPitch(322),.050,"triangle",.077);
   tone(effectsBus,t+.044,psgPitch(483),.050,"square",.041);
  }else if(kind==="splash"){
-  tone(effectsBus,t,245,.18,"sine",.13,112);
-  tone(effectsBus,t+.058,460,.095,"sine",.07,260);
-  tone(effectsBus,t+.114,625,.063,"triangle",.027,365);
+  waterHit(t);
  }else if(kind==="win"){
   [523,659,784,1047].forEach((n,i)=>tone(effectsBus,t+i*.085,psgPitch(n),.10,"square",.063));
- }else{
-  tone(effectsBus,t,185,.22,"triangle",.11,75);
  }
 }
 function makeBricks(){
@@ -360,7 +359,7 @@ function end(won){
  panel(won?(advances?"¡Nivel "+(level+1)+" completado!":"¡Ganaste!"):"GAME OVER",
        (advances?"Próximo: "+LEVELS[level+1].name+" · Puntaje: ":won?"Completaste los "+LEVELS.length+" niveles · Puntaje final: ":"Puntaje final: ")+format(score),
        advances?"Siguiente nivel":"Jugar de nuevo");
- effect(won?"win":"loss");
+ if(won)effect("win");
 }
 function togglePause(){
  if(state==="paused"){
@@ -498,7 +497,7 @@ function tick(now){
  if(!last)last=now;
  const dt=Math.min((now-last)/1000,.05);last=now;debt+=dt;
  for(;debt>=STEP;debt-=STEP)step(STEP);
- if(!$("court").hidden)draw();scheduleMusic();requestAnimationFrame(tick);
+ if(!$("court").hidden)draw();requestAnimationFrame(tick);
 }
 $("play").addEventListener("click",()=>start());
 $("level-menu").addEventListener("click",showLevels);
@@ -509,9 +508,7 @@ $("home").addEventListener("click",()=>showCover());
 $("sound").addEventListener("click",()=>{
  sound=!sound;$("sound").setAttribute("aria-pressed",String(sound));$("sound").textContent=sound?"Sonido: sí":"Sonido: no";
  if(sound)wake();
- if(musicBus)musicBus.gain.value=sound ? MUSIC_GAIN : 0;
  if(effectsBus)effectsBus.gain.value=sound?1:0;
- if(!sound)nextNote=0;
 });
 for(const gesture of ["pointerup","touchend","keydown","click"]){
  document.addEventListener(gesture,e=>{if(e.isTrusted)wake()},{capture:true,passive:true});
@@ -565,8 +562,6 @@ addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
 addEventListener("blur",()=>{keys.clear();clearTouch();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTouch();if(state==="playing"||state==="sinking")togglePause()}});
 showCover(false);
-// Autoplay works where permitted; real taps/keys unlock it on fresh mobile visits.
-wake();
 requestAnimationFrame(tick);
 </script>
 </body>
