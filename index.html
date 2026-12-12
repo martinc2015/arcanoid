@@ -46,7 +46,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
       <h1 id="title">ARCANOID</h1>
       <p>Rompé todos los ladrillos sin dejar caer la bola. Tenés tres vidas.</p>
       <button id="play" class="play" type="button">JUGAR</button>
-      <p>← → o A/D para moverte · Espacio para lanzar<br>En el celu: tocá y arrastrá</p>
+      <p>← → o A/D para moverte · Espacio para lanzar<br>En el celu: la paleta sigue tu dedo</p>
     </div>
   </section>
   <section id="result" class="overlay" aria-labelledby="result-title" hidden>
@@ -71,6 +71,7 @@ const COLORS=["#ff82c4","#ffad78","#f8df8b","#79ffd0","#70d8ff","#a69bff"];
 const ROWS=6,COLS=9,LEFT=25,TOP=105,BW=54,BH=24,GAP=8;
 const keys=new Set();
 let state="cover", beforePause="ready", x=(W-PW)/2, lives=3, score=0, bricks=[], particles=[], sound=true, audio;
+let touchId=null, musicBus=null, effectsBus=null, nextNote=0, musicBeat=0;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, last=0, debt=0;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const format=n=>String(n).padStart(5,"0");
@@ -85,16 +86,59 @@ bg.stroke();
 bg.fillStyle="#b6a9fd";for(let i=0;i<55;i++)bg.fillRect((i*173+31)%W,(i*i*71+17)%H,i%7?1:2,i%7?1:2);
 const stars=bg.createRadialGradient(300,205,20,300,205,405);stars.addColorStop(0,"#aa67fb29");stars.addColorStop(1,"#aa67fb00");
 bg.fillStyle=stars;bg.fillRect(0,0,W,H);
+// Short original 8-bit theme. The music and effects have separate levels.
+const LEAD=[72,-1,76,79,77,-1,76,74, 71,-1,74,77,76,-1,74,72,
+            69,-1,72,76,74,-1,72,71, 67,-1,71,74,72,-1,69,71];
+const BASS=[48,48,55,55,45,45,43,43];
+const hz=n=>440*Math.pow(2,(n-69)/12);
 function wake(){
  if(!sound)return;
- try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio&&!audio)audio=new Audio();if(audio?.state==="suspended")audio.resume().catch(()=>{});}catch(_){}
+ try{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(Audio&&!audio){
+   audio=new Audio();
+   musicBus=audio.createGain();musicBus.gain.value=.55;musicBus.connect(audio.destination);
+   effectsBus=audio.createGain();effectsBus.connect(audio.destination);
+  }
+  if(audio?.state==="suspended"||audio?.state==="interrupted")audio.resume().catch(()=>{});
+ }catch(_){}
 }
-function beep(f,dt=.06,type="triangle",vol=.06){
- if(!sound||audio?.state!=="running")return;
- const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();
- o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.72,t+dt);
- g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dt);
- o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+dt);
+function tone(bus,t,f,dt,type,vol,to=f){
+ const o=audio.createOscillator(),g=audio.createGain();
+ o.type=type;o.frequency.setValueAtTime(f,t);
+ if(to!==f)o.frequency.exponentialRampToValueAtTime(to,t+dt);
+ g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.006);
+ g.gain.exponentialRampToValueAtTime(.0001,t+dt);
+ o.connect(g);g.connect(bus);o.start(t);o.stop(t+dt+.01);
+}
+function scheduleMusic(){
+ if(!sound||audio?.state!=="running"||!musicBus||document.hidden)return;
+ const now=audio.currentTime;
+ if(nextNote<now)nextNote=now+.025;
+ while(nextNote<now+.11){
+  const n=LEAD[musicBeat];
+  if(n>=0)tone(musicBus,nextNote,hz(n),.15,"square",.035);
+  if(musicBeat%4===0)tone(musicBus,nextNote,hz(BASS[musicBeat/4]),.30,"triangle",.055);
+  musicBeat=(musicBeat+1)%LEAD.length;nextNote+=.245;
+ }
+}
+function effect(kind){
+ if(!sound||audio?.state!=="running"||!effectsBus)return;
+ const t=audio.currentTime;
+ if(kind==="brick"){
+  tone(effectsBus,t,710,.105,"square",.095,560);
+  tone(effectsBus,t+.044,1050,.09,"triangle",.12,820);
+ }else if(kind==="paddle"){
+  tone(effectsBus,t,480,.083,"square",.115,285);
+ }else if(kind==="wall"){
+  tone(effectsBus,t,330,.055,"triangle",.075,245);
+ }else if(kind==="launch"){
+  tone(effectsBus,t,330,.09,"triangle",.09,540);
+ }else if(kind==="win"){
+  [523,659,784,1047].forEach((n,i)=>tone(effectsBus,t+i*.11,n,.15,"triangle",.12));
+ }else{
+  tone(effectsBus,t,185,.22,"triangle",.11,75);
+ }
 }
 function makeBricks(){
  bricks=[];
@@ -112,7 +156,7 @@ function showCover(){
  state="cover";keys.clear();particles=[];makeBricks();score=0;lives=3;hud();x=(W-PW)/2;alignBall();
  $("cover").hidden=false;$("result").hidden=true;$("pause").hidden=true;$("play").focus({preventScroll:true});
 }
-function launch(){if(state!=="ready")return;state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-385;beep(380)}
+function launch(){if(state!=="ready")return;state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-385;effect("launch")}
 function panel(title,detail,button){
  $("result-title").textContent=title;$("result-detail").textContent=detail;$("again").textContent=button;
  $("result").hidden=false;$("again").focus({preventScroll:true});
@@ -120,7 +164,7 @@ function panel(title,detail,button){
 function end(won){
  state=won?"win":"lost";keys.clear();$("pause").hidden=true;
  panel(won?"¡Nivel completado!":"GAME OVER","Puntaje final: "+format(score),"Jugar de nuevo");
- beep(won?850:130,.24);
+ effect(won?"win":"loss");
 }
 function togglePause(){
  if(state==="paused"){
@@ -141,18 +185,18 @@ function step(dt){
  if(state==="ready"){alignBall();return}
  const ox=ball.x,oy=ball.y;
  ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
- if(ball.x<R){ball.x=R;ball.vx=Math.abs(ball.vx);beep(270)}
- if(ball.x>W-R){ball.x=W-R;ball.vx=-Math.abs(ball.vx);beep(270)}
- if(ball.y<R){ball.y=R;ball.vy=Math.abs(ball.vy);beep(320)}
+ if(ball.x<R){ball.x=R;ball.vx=Math.abs(ball.vx);effect("wall")}
+ if(ball.x>W-R){ball.x=W-R;ball.vx=-Math.abs(ball.vx);effect("wall")}
+ if(ball.y<R){ball.y=R;ball.vy=Math.abs(ball.vy);effect("wall")}
  if(ball.vy>0&&oy+R<=PY+1&&ball.y+R>=PY&&ball.x+R>=x&&ball.x-R<=x+PW){
   const angle=clamp((ball.x-x-PW/2)/(PW/2),-1,1)*1.05;
   const speed=Math.min(675,Math.max(410,Math.hypot(ball.vx,ball.vy)));
   ball.vx=speed*Math.sin(angle);if(Math.abs(ball.vx)<48)ball.vx=48*(ball.x<x+PW/2?-1:1);
-  ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);ball.y=PY-R-.1;beep(430);
+  ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);ball.y=PY-R-.1;effect("paddle");
  }
  for(const b of bricks){
   if(!b.live||ball.x+R<b.x||ball.x-R>b.x+BW||ball.y+R<b.y||ball.y-R>b.y+BH)continue;
-  b.live=false;score+=10*(ROWS-b.row);hud();burst(b);beep(580+b.row*55);
+  b.live=false;score+=10*(ROWS-b.row);hud();burst(b);effect("brick");
   if((ox+R<=b.x&&ball.vx>0)||(ox-R>=b.x+BW&&ball.vx<0))ball.vx=-ball.vx;
   else ball.vy=-ball.vy;
   const speed=Math.hypot(ball.vx,ball.vy), factor=Math.min(675,speed+7)/speed;
@@ -161,7 +205,7 @@ function step(dt){
   break;
  }
  if(state==="playing"&&ball.y>H+R){
-  lives--; hud(); if(lives===0)end(false);else{beep(145,.18);showReady();}
+  lives--; hud(); if(lives===0)end(false);else{effect("loss");showReady();}
  }
 }
 function draw(){
@@ -189,7 +233,7 @@ function tick(now){
  if(!last)last=now;
  const dt=Math.min((now-last)/1000,.05);last=now;debt+=dt;
  for(;debt>=STEP;debt-=STEP)step(STEP);
- draw();requestAnimationFrame(tick);
+ draw();scheduleMusic();requestAnimationFrame(tick);
 }
 $("play").addEventListener("click",start);
 $("pause").addEventListener("click",togglePause);
@@ -198,14 +242,33 @@ $("home").addEventListener("click",showCover);
 $("sound").addEventListener("click",()=>{
  sound=!sound;$("sound").setAttribute("aria-pressed",String(sound));$("sound").textContent=sound?"Sonido: sí":"Sonido: no";
  if(sound)wake();
+ if(musicBus)musicBus.gain.value=sound ? .55 : 0;
+ if(effectsBus)effectsBus.gain.value=sound?1:0;
+ if(!sound)nextNote=0;
 });
+for(const gesture of ["pointerup","touchend","keydown"]){
+ document.addEventListener(gesture,e=>{if(e.isTrusted)wake()},{capture:true,passive:true});
+}
 function movePointer(e){
  if(state!=="ready"&&state!=="playing")return;
  const r=canvas.getBoundingClientRect();x=clamp((e.clientX-r.left)*W/r.width-PW/2,9,W-PW-9);
  if(state==="ready")alignBall();
 }
-canvas.addEventListener("pointerdown",e=>{wake();movePointer(e);canvas.setPointerCapture?.(e.pointerId);launch()});
-canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||e.buttons)movePointer(e)});
+canvas.addEventListener("pointerdown",e=>{
+ if(state!=="ready"&&state!=="playing")return;
+ if(e.pointerType!=="mouse"){
+  if(touchId!==null)return;
+  touchId=e.pointerId;
+  canvas.setPointerCapture?.(e.pointerId);
+ }
+ wake();movePointer(e);launch();
+});
+canvas.addEventListener("pointermove",e=>{
+ if(e.pointerType==="mouse"||e.pointerId===touchId)movePointer(e);
+});
+for(const ev of ["pointerup","pointercancel","lostpointercapture"]){
+ canvas.addEventListener(ev,e=>{if(e.pointerId===touchId)touchId=null;});
+}
 addEventListener("keydown",e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return;
  const k=e.key.toLowerCase();
@@ -215,7 +278,7 @@ addEventListener("keydown",e=>{
  }
 });
 addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
-addEventListener("blur",()=>keys.clear());
+addEventListener("blur",()=>{keys.clear();touchId=null;});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&state==="playing")togglePause()});
 makeBricks();alignBall();requestAnimationFrame(tick);
 </script>
