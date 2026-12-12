@@ -33,7 +33,12 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .menu-buttons button{min-width:0;min-height:44px;margin:0!important;font:800 1.05rem ui-monospace,monospace;letter-spacing:.04em}
 .menu-tip{margin:0;color:#c7c5e3;font-size:.82rem}
 .mobile-tip{display:none}
-.level-list{display:grid;gap:7px;margin:16px 0}
+.level-list{display:grid;gap:7px;margin:12px 0;max-height:min(52svh,430px);overflow-y:auto;overscroll-behavior:contain;padding:4px}
+#levels .panel{width:min(100%,440px)}
+@media(orientation:landscape) and (max-height:540px){
+ #levels .panel{grid-column:1/-1;width:min(100%,620px)}
+ .level-list{grid-template-columns:1fr 1fr;max-height:55svh;margin:6px 0}
+}
 .level-list button{margin:0!important;padding-inline:14px;display:grid;grid-template-columns:2ch 1fr;text-align:left;gap:12px}
 .level-list button:disabled{opacity:.57;cursor:default}
 @media(pointer:coarse){
@@ -126,15 +131,29 @@ if(BUILD.version)$("build").textContent="Versión "+BUILD.version+" · Publicado
 const canvas=$("canvas"), ctx=canvas.getContext("2d",{alpha:false});
 const W=600,H=700,R=7,PY=657,PW=104,PH=15,STEP=1/120;
 const COLORS=["#ff82c4","#ffad78","#f8df8b","#79ffd0","#70d8ff","#a69bff"];
-const ROWS=6,COLS=9,TOP=105,BW=46,BH=24,GAP=8;
+const COLS=9,TOP=105,BW=46,BH=24,GAP=8;
 const LEFT=(W-(COLS*BW+(COLS-1)*GAP))/2;
-const BRICK_NOTES=[88,86,84,81,79,76];
+const BRICK_NOTES=[88,86,84,81,79,76,74,72];
 const RESERVES=5, MUSIC_GAIN=.51;
 const WATER=H-20, FALL_TIME=.24, SPLASH_TIME=1.05;
+// Original adaptations of the arcade motifs, arranged for this board's nine columns.
 const LEVELS=[
- {name:"Rebote de neón",colors:COLORS,layout:()=>true,speed:385},
- {name:"Circuito violeta",colors:["#f1aaff","#cc8dff","#b477ff","#8d8cff","#7fcaff","#9b8dff"],layout:(r,c)=>c>=Math.abs(r-2)&&c<=8-Math.abs(r-2),speed:417},
- {name:"Pulso carmesí",colors:["#ff728d","#ff9b69","#ffd078","#ff616f","#e378d2","#af72ff"],layout:(r,c)=>(r+c)%2===0||r===0||c===4,speed:448}
+ {name:"Rebote de neón",speed:385,cap:675,colors:COLORS,
+  layout:["#########","#########","#########","#########","#########","#########"]},
+ {name:"Escalera violeta",speed:400,cap:683,colors:["#efe0ff","#d8a8ff","#bf7cff","#a783ff","#8aabff","#7edaff"],
+  layout:["......###","....2####","...2#####","..2######",".2#######","#########"]},
+ {name:"Corona carmesí",speed:414,cap:692,colors:["#ff7898","#ffab73","#ffe48f","#f58ac4","#eb72ad","#ff946c"],
+  layout:["...###...","..#####..",".#######.","#########","222.#.222","###...###","..#####.."]},
+ {name:"Mosaico orbital",speed:429,cap:701,colors:["#55e6ff","#91afff","#f685ff","#ffbd76","#75ffd2","#7bdcfd"],
+  layout:["###...###","##2...###","##.###.##",".2#####2.","##.###.##","###...2##","###...###"]},
+ {name:"Dientes de ámbar",speed:444,cap:712,colors:["#ffba6b","#ffdf83","#f9a157","#e97e9e","#ffd898","#ffe07a"],
+  layout:["##2.2.2##","#########","#.##.##.#","##2###2##","..#.#.#..","2#######2","###...###"]},
+ {name:"Doble pirámide",speed:459,cap:723,colors:["#78ffe4","#6dcdf8","#a7a4ff","#75efd0","#80c5ff","#be90f4"],
+  layout:["2.......2","##.....##","###...###","####.####","22#####22",".##.2.##.","##..#..##","..#...#.."]},
+ {name:"Corredor blindado",speed:474,cap:734,colors:["#95f0a3","#65ddbd","#f7dd86","#bafe8f","#6eead3","#e0fbac"],
+  layout:["22#####22","2##.##..2","2.##.###2","2##.##..2","2.##.###2","2##.##..2",".##.#.##.","..#...#.."]},
+ {name:"Escalera final",speed:490,cap:745,colors:["#ff88c4","#ffa87e","#f8de81","#88ffe0","#8ccaff","#bc9bff"],
+  layout:["22.....22","2##...##2",".2##.##2.","..2###2..","22.###.22","2#######2","###.2.###","..2#.#2.."]}
 ];
 const progressKey="arcanoid-level-unlocked-v1";
 let level=0, unlocked=0;
@@ -156,18 +175,18 @@ bg.stroke();
 bg.fillStyle="#b6a9fd";for(let i=0;i<55;i++)bg.fillRect((i*173+31)%W,(i*i*71+17)%H,i%7?1:2,i%7?1:2);
 const stars=bg.createRadialGradient(300,205,20,300,205,405);stars.addColorStop(0,"#aa67fb29");stars.addColorStop(1,"#aa67fb00");
 bg.fillStyle=stars;bg.fillRect(0,0,W,H);
-// Original four-bar hook and answer: soft pulse over round triangle bass.
+// Sparse original arcade phrases: short square-wave arpeggios with room for the hits.
 const THEME=[
- {bass:45,fifth:52,lead:[69,null,72,76,null,74,72,76]},
- {bass:41,fifth:48,lead:[77,null,76,72,null,69,72,null]},
- {bass:48,fifth:55,lead:[67,null,72,76,null,79,76,72]},
- {bass:43,fifth:50,lead:[74,null,71,67,null,71,72,null]},
- {bass:45,fifth:52,lead:[69,null,72,76,null,74,72,76]},
- {bass:41,fifth:48,lead:[77,null,76,72,null,69,72,null]},
- {bass:50,fifth:57,lead:[74,null,77,81,null,77,76,74]},
- {bass:43,fifth:50,lead:[71,null,74,76,null,72,71,null]}
+ {bass:43,lead:[67,70,74,null,79,null,74,null]},
+ {bass:39,lead:[67,null,75,72,null,70,null,null]},
+ {bass:41,lead:[65,69,72,null,77,null,72,null]},
+ {bass:38,lead:[69,null,74,73,null,69,null,null]},
+ {bass:43,lead:[67,70,74,null,79,null,82,null]},
+ {bass:39,lead:[79,null,75,70,null,67,null,null]},
+ {bass:41,lead:[69,null,72,77,null,75,72,null]},
+ {bass:38,lead:[74,69,66,null,74,null,null,null]}
 ];
-const EIGHTH=60/114/2;
+const EIGHTH=60/110/2;
 const hz=n=>440*Math.pow(2,(n-69)/12);
 function wake(){
  if(!sound)return;
@@ -196,14 +215,12 @@ function scheduleMusic(){
  while(nextNote<now+.11){
   const bar=THEME[musicBeat>>3], beat=musicBeat%8, note=bar.lead[beat];
   if(note!==null){
-   const held=bar.lead[beat+1]===null;
-   tone(musicBus,nextNote,hz(note),held?.33:.19,"triangle",.064);
-   tone(musicBus,nextNote,hz(note),.10,"square",.012);
+   tone(musicBus,nextNote,psgPitch(hz(note)),beat===4?.18:.11,"square",.032);
+   if(beat===4)tone(musicBus,nextNote+.086,psgPitch(hz(note)),.069,"square",.011);
   }
-  if(beat===0||beat===3||beat===4||beat===6){
-   tone(musicBus,nextNote,hz(beat===3?bar.fifth:bar.bass),beat===0?.36:.20,"triangle",beat===0?.084:.057);
+  if(beat===0||beat===4){
+   tone(musicBus,nextNote,psgPitch(hz(bar.bass+(beat===4?7:0))),.18,"triangle",.063);
   }
-  if(beat===2||beat===6)tone(musicBus,nextNote,hz(bar.fifth+12),.10,"sine",.022);
   musicBeat=(musicBeat+1)%(THEME.length*8);nextNote+=EIGHTH;
  }
 }
@@ -234,26 +251,30 @@ function effect(kind,row){
  if(kind==="brick"){
   brickHit(audio,effectsBus,t,row);
  }else if(kind==="paddle"){
-  tone(effectsBus,t,480,.083,"square",.115,285);
+  tone(effectsBus,t,psgPitch(490),.052,"square",.096,psgPitch(410));
+  tone(effectsBus,t+.018,psgPitch(245),.031,"triangle",.055);
  }else if(kind==="wall"){
-  tone(effectsBus,t,330,.055,"triangle",.075,245);
+  tone(effectsBus,t,psgPitch(323),.041,"square",.044,psgPitch(288));
  }else if(kind==="launch"){
-  tone(effectsBus,t,330,.09,"triangle",.09,540);
+  tone(effectsBus,t,psgPitch(322),.050,"triangle",.077);
+  tone(effectsBus,t+.044,psgPitch(483),.050,"square",.041);
  }else if(kind==="splash"){
   tone(effectsBus,t,245,.18,"sine",.13,112);
   tone(effectsBus,t+.058,460,.095,"sine",.07,260);
   tone(effectsBus,t+.114,625,.063,"triangle",.027,365);
  }else if(kind==="win"){
-  [523,659,784,1047].forEach((n,i)=>tone(effectsBus,t+i*.11,n,.15,"triangle",.12));
+  [523,659,784,1047].forEach((n,i)=>tone(effectsBus,t+i*.085,psgPitch(n),.10,"square",.063));
  }else{
   tone(effectsBus,t,185,.22,"triangle",.11,75);
  }
 }
 function makeBricks(){
  bricks=[];
- for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
-  if(LEVELS[level].layout(row,col))bricks.push({x:LEFT+col*(BW+GAP),y:TOP+row*(BH+GAP),row,live:true});
- }
+ LEVELS[level].layout.forEach((line,row)=>Array.from(line).forEach((cell,col)=>{
+  if(cell===".")return;
+  const hp=cell==="2"?2:1;
+  bricks.push({x:LEFT+col*(BW+GAP),y:TOP+row*(BH+GAP),row,live:true,hp});
+ }));
 }
 const DOT_DIGITS=[
  "01110/11011/10001/10001/10001/11011/01110",
@@ -336,8 +357,8 @@ function end(won){
   unlocked=level+1;
   try{localStorage.setItem(progressKey,String(unlocked));}catch(_){}
  }
- panel(won?(advances?"¡Nivel completado!":"¡Ganaste!"):"GAME OVER",
-       (advances?"Próximo: "+LEVELS[level+1].name+" · Puntaje: ":"Puntaje final: ")+format(score),
+ panel(won?(advances?"¡Nivel "+(level+1)+" completado!":"¡Ganaste!"):"GAME OVER",
+       (advances?"Próximo: "+LEVELS[level+1].name+" · Puntaje: ":won?"Completaste los "+LEVELS.length+" niveles · Puntaje final: ":"Puntaje final: ")+format(score),
        advances?"Siguiente nivel":"Jugar de nuevo");
  effect(won?"win":"loss");
 }
@@ -348,8 +369,9 @@ function togglePause(){
  if(state!=="playing"&&state!=="ready"&&state!=="sinking")return;
  beforePause=state;state="paused";keys.clear();clearTouch();$("pause").hidden=true;panel("En pausa","Tomate un respiro.","Continuar");
 }
+function brickColor(b){const colors=LEVELS[level].colors;return b.hp>1?"#afc2d8":colors[b.row%colors.length];}
 function burst(b){
- for(let i=0;i<7;i++){const a=i*6.283/7+.3;particles.push({x:b.x+BW/2,y:b.y+BH/2,vx:Math.cos(a)*100,vy:Math.sin(a)*110,t:.26,color:LEVELS[level].colors[b.row]})}
+ for(let i=0;i<7;i++){const a=i*6.283/7+.3;particles.push({x:b.x+BW/2,y:b.y+BH/2,vx:Math.cos(a)*100,vy:Math.sin(a)*110,t:.26,color:brickColor(b)})}
 }
 function beginSplash(){
  const lastBall=lives===0;
@@ -421,16 +443,24 @@ function step(dt){
  if(ball.y<R){ball.y=R;ball.vy=Math.abs(ball.vy);effect("wall")}
  if(ball.vy>0&&oy+R<=PY+1&&ball.y+R>=PY&&ball.x+R>=x&&ball.x-R<=x+PW){
   const angle=clamp((ball.x-x-PW/2)/(PW/2),-1,1)*1.05;
-  const speed=Math.min(675,Math.max(410,Math.hypot(ball.vx,ball.vy)));
+  const speed=Math.min(LEVELS[level].cap,Math.max(410,Math.hypot(ball.vx,ball.vy)));
   ball.vx=speed*Math.sin(angle);if(Math.abs(ball.vx)<48)ball.vx=48*(ball.x<x+PW/2?-1:1);
   ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);ball.y=PY-R-.1;effect("paddle");
  }
  for(const b of bricks){
   if(!b.live||ball.x+R<b.x||ball.x-R>b.x+BW||ball.y+R<b.y||ball.y-R>b.y+BH)continue;
-  b.live=false;score+=10*(ROWS-b.row);hud();burst(b);effect("brick",b.row);
-  if((ox+R<=b.x&&ball.vx>0)||(ox-R>=b.x+BW&&ball.vx<0))ball.vx=-ball.vx;
-  else ball.vy=-ball.vy;
-  const speed=Math.hypot(ball.vx,ball.vy), factor=Math.min(675,speed+7)/speed;
+  const fromSide=(ox+R<=b.x&&ball.vx>0)||(ox-R>=b.x+BW&&ball.vx<0);
+  if(b.hp>1){
+   b.hp--;
+   // Clear the contact so the same impact cannot consume both hits.
+   if(fromSide)ball.x=ball.vx>0?b.x-R-.05:b.x+BW+R+.05;
+   else ball.y=ball.vy>0?b.y-R-.05:b.y+BH+R+.05;
+  }else{
+   b.live=false;score+=10*(LEVELS[level].layout.length-b.row);hud();
+  }
+  burst(b);effect("brick",b.row);
+  if(fromSide)ball.vx=-ball.vx;else ball.vy=-ball.vy;
+  const speed=Math.hypot(ball.vx,ball.vy), factor=Math.min(LEVELS[level].cap,speed+7)/speed;
   ball.vx*=factor;ball.vy*=factor;
   if(!bricks.some(k=>k.live))end(true);
   break;
@@ -443,9 +473,12 @@ function draw(){
  for(const b of bricks){
   if(!b.live)continue;
   ctx.fillStyle="#05081a";ctx.fillRect(b.x+2,b.y+4,BW,BH);
-  ctx.fillStyle=LEVELS[level].colors[b.row];ctx.fillRect(b.x,b.y,BW,BH);
+  ctx.fillStyle=brickColor(b);ctx.fillRect(b.x,b.y,BW,BH);
   ctx.fillStyle="#fff8";ctx.fillRect(b.x+2,b.y+2,BW-4,3);
   ctx.fillStyle="#10122548";ctx.fillRect(b.x,b.y+BH-5,BW,5);
+  if(b.hp>1){
+   ctx.fillStyle="#53627e";ctx.fillRect(b.x+8,b.y+9,BW-16,2);ctx.fillRect(b.x+8,b.y+14,BW-16,2);
+  }
  }
  for(const p of particles){ctx.globalAlpha=Math.min(1,p.t*4);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,5,5)}
  ctx.globalAlpha=1;
