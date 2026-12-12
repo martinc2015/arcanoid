@@ -75,9 +75,12 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  .touch-play main{
   width:min(90vw,max(500px,calc(176vh - 95px)),1440px);
   width:min(90vw,max(500px,calc(176dvh - 95px)),1440px);
-  height:90vh;height:90dvh;min-height:0;
+  --top-space:calc(5vh + clamp(8px,1.4vh,17px));
+  --top-space:calc(5dvh + clamp(8px,1.4vh,17px));
+  --footer-inset:max(7px,env(safe-area-inset-bottom));
+  height:100vh;height:100dvh;min-height:0;
   grid-template-rows:auto minmax(0,1fr) auto;
-  padding:clamp(8px,1.4vh,17px) clamp(14px,2.1vw,34px);
+  padding:var(--top-space) clamp(14px,2.1vw,34px) var(--footer-inset);
  }
  .touch-play header,.touch-play footer,.touch-play .court{width:100%}
  .touch-play .court{height:100%;min-height:0;aspect-ratio:auto}
@@ -86,7 +89,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  .touch-play .flipper{width:clamp(104px,12vw,155px)}
  .touch-play .reserve{width:clamp(18px,1.7vw,27px);height:8px}
  .touch-play #result .panel{width:min(100%,460px)}
- .touch-play footer{font-size:.77rem}
+ .touch-play footer{font-size:.77rem;margin-top:max(0px,calc(var(--top-space) - var(--footer-inset)))}
 }
 </style>
 </head>
