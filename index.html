@@ -71,6 +71,21 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  .touch-play .court{width:min(100%,480px,calc((100svh - 95px) * 6 / 7))}
 }
 @media(max-width:350px){.reserves{gap:3px}.actions button{padding-inline:5px}}
+@media (hover:hover) and (pointer:fine) and (min-width:640px){
+ .touch-play main{
+  width:100%;height:100vh;height:100dvh;min-height:0;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  padding:clamp(8px,1.4vh,17px) clamp(14px,2.1vw,34px);
+ }
+ .touch-play header,.touch-play footer,.touch-play .court{width:100%}
+ .touch-play .court{height:100%;min-height:0;aspect-ratio:auto}
+ .touch-play .actions{gap:8px}
+ .touch-play .actions button{font-size:clamp(.87rem,1.45vw,1.05rem);padding-inline:14px}
+ .touch-play .flipper{width:clamp(104px,12vw,155px)}
+ .touch-play .reserve{width:clamp(18px,1.7vw,27px);height:8px}
+ .touch-play #result .panel{width:min(100%,460px)}
+ .touch-play footer{font-size:.77rem}
+}
 </style>
 </head>
 <body>
@@ -130,6 +145,23 @@ const $=id=>document.getElementById(id);
 if(BUILD.version)$("build").textContent="Versión "+BUILD.version+" · Publicado "+BUILD.published+" (Córdoba AR) · GitHub: "+BUILD.author;
 const canvas=$("canvas"), ctx=canvas.getContext("2d",{alpha:false});
 const W=600,H=700,R=7,PY=657,PW=104,PH=15,STEP=1/120;
+const desktopWide=matchMedia("(hover:hover) and (pointer:fine) and (min-width:640px)");
+let horizontalUnit=1;
+function sizeCourt(){
+ const r=canvas.getBoundingClientRect();
+ if(r.width===0||r.height===0)return;
+ let width=W,height=H;
+ if(desktopWide.matches){
+  const density=Math.min(devicePixelRatio||1,1.5);
+  width=Math.max(1,Math.round(r.width*density));
+  height=Math.max(1,Math.round(r.height*density));
+  horizontalUnit=(r.height/H)/(r.width/W);
+ }else horizontalUnit=1;
+ if(canvas.width!==width)canvas.width=width;
+ if(canvas.height!==height)canvas.height=height;
+}
+new ResizeObserver(sizeCourt).observe(canvas);
+desktopWide.addEventListener("change",sizeCourt);
 const COLORS=["#ff82c4","#ffad78","#f8df8b","#79ffd0","#70d8ff","#a69bff"];
 const COLS=9,TOP=105,BW=46,BH=24,GAP=8;
 const LEFT=(W-(COLS*BW+(COLS-1)*GAP))/2;
@@ -340,6 +372,7 @@ function showScreen(which){
  $("court").hidden=$("stats").hidden=!inGame;
  $("cover").hidden=which!=="cover";$("levels").hidden=which!=="levels";
  $("result").hidden=true;$("pause").hidden=!inGame;
+ if(inGame)sizeCourt();
 }
 function alignBall(){ball.x=x+PW/2;ball.y=PY-12}
 function showReady(){splash=null;state="ready";clearTouch();x=(W-PW)/2;alignBall();ball.vx=ball.vy=0}
@@ -457,24 +490,24 @@ function step(dt){
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt}
  particles=particles.filter(p=>p.t>0);
  if(state==="ready"){alignBall();return}
- const ox=ball.x,oy=ball.y;
+ const ox=ball.x,oy=ball.y,rx=R*horizontalUnit;
  ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
- if(ball.x<R){ball.x=R;ball.vx=Math.abs(ball.vx);effect("wall")}
- if(ball.x>W-R){ball.x=W-R;ball.vx=-Math.abs(ball.vx);effect("wall")}
+ if(ball.x<rx){ball.x=rx;ball.vx=Math.abs(ball.vx);effect("wall")}
+ if(ball.x>W-rx){ball.x=W-rx;ball.vx=-Math.abs(ball.vx);effect("wall")}
  if(ball.y<R){ball.y=R;ball.vy=Math.abs(ball.vy);effect("wall")}
- if(ball.vy>0&&oy+R<=PY+1&&ball.y+R>=PY&&ball.x+R>=x&&ball.x-R<=x+PW){
+ if(ball.vy>0&&oy+R<=PY+1&&ball.y+R>=PY&&ball.x+rx>=x&&ball.x-rx<=x+PW){
   const angle=clamp((ball.x-x-PW/2)/(PW/2),-1,1)*1.05;
   const speed=Math.min(LEVELS[level].cap,Math.max(410,Math.hypot(ball.vx,ball.vy)));
   ball.vx=speed*Math.sin(angle);if(Math.abs(ball.vx)<48)ball.vx=48*(ball.x<x+PW/2?-1:1);
   ball.vy=-Math.sqrt(speed*speed-ball.vx*ball.vx);ball.y=PY-R-.1;effect("paddle");
  }
  for(const b of bricks){
-  if(!b.live||ball.x+R<b.x||ball.x-R>b.x+BW||ball.y+R<b.y||ball.y-R>b.y+BH)continue;
-  const fromSide=(ox+R<=b.x&&ball.vx>0)||(ox-R>=b.x+BW&&ball.vx<0);
+  if(!b.live||ball.x+rx<b.x||ball.x-rx>b.x+BW||ball.y+R<b.y||ball.y-R>b.y+BH)continue;
+  const fromSide=(ox+rx<=b.x&&ball.vx>0)||(ox-rx>=b.x+BW&&ball.vx<0);
   if(b.hp>1){
    b.hp--;
    // Clear the contact so the same impact cannot consume both hits.
-   if(fromSide)ball.x=ball.vx>0?b.x-R-.05:b.x+BW+R+.05;
+   if(fromSide)ball.x=ball.vx>0?b.x-rx-.05:b.x+BW+rx+.05;
    else ball.y=ball.vy>0?b.y-R-.05:b.y+BH+R+.05;
   }else{
    b.live=false;score+=10*(LEVELS[level].layout.length-b.row);hud();
@@ -489,6 +522,7 @@ function step(dt){
  if(state==="playing"&&ball.vy>0&&ball.y>=PY-R+2)beginSplash();
 }
 function draw(){
+ ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  ctx.drawImage(backdrop,0,0);
  ctx.strokeStyle="#7b83ce70";ctx.strokeRect(8.5,8.5,W-17,H-17);
  for(const b of bricks){
@@ -507,12 +541,14 @@ function draw(){
  ctx.fillStyle="#84ffda";ctx.fillRect(x,PY,PW,PH);
  ctx.fillStyle="#efffff";ctx.fillRect(x+5,PY+2,PW-10,3);
  if(!splash||ball.y-R<WATER+9){
-  ctx.fillStyle="#fff2a4";ctx.beginPath();ctx.arc(ball.x,ball.y,R,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#fff2a4";ctx.beginPath();ctx.ellipse(ball.x,ball.y,R*horizontalUnit,R,0,0,Math.PI*2);ctx.fill();
  }
  if(splash)drawSplash(splash);
  if(state==="ready"){
   ctx.fillStyle="#f4ecff";ctx.textAlign="center";ctx.font="600 25px system-ui";
-  ctx.fillText(matchMedia("(pointer:coarse)").matches?"Tocá para lanzar":"Espacio o clic para lanzar",W/2,H*.73);
+  ctx.save();ctx.translate(W/2,H*.73);ctx.scale(horizontalUnit,1);
+  ctx.fillText(matchMedia("(pointer:coarse)").matches?"Tocá para lanzar":"Espacio o clic para lanzar",0,0);
+  ctx.restore();
  }
 }
 function tick(now){
