@@ -126,7 +126,9 @@ if(BUILD.version)$("build").textContent="Versión "+BUILD.version+" · Publicado
 const canvas=$("canvas"), ctx=canvas.getContext("2d",{alpha:false});
 const W=600,H=700,R=7,PY=657,PW=104,PH=15,STEP=1/120;
 const COLORS=["#ff82c4","#ffad78","#f8df8b","#79ffd0","#70d8ff","#a69bff"];
-const ROWS=6,COLS=9,LEFT=25,TOP=105,BW=54,BH=24,GAP=8;
+const ROWS=6,COLS=9,TOP=105,BW=46,BH=24,GAP=8;
+const LEFT=(W-(COLS*BW+(COLS-1)*GAP))/2;
+const BRICK_NOTES=[88,86,84,81,79,76];
 const RESERVES=5, MUSIC_GAIN=.51;
 const WATER=H-20, FALL_TIME=.24, SPLASH_TIME=1.05;
 const LEVELS=[
@@ -205,12 +207,13 @@ function scheduleMusic(){
   musicBeat=(musicBeat+1)%(THEME.length*8);nextNote+=EIGHTH;
  }
 }
-function effect(kind){
+function effect(kind,row){
  if(!sound||audio?.state!=="running"||!effectsBus)return;
  const t=audio.currentTime;
  if(kind==="brick"){
-  tone(effectsBus,t,710,.105,"square",.095,560);
-  tone(effectsBus,t+.044,1050,.09,"triangle",.12,820);
+  const pitch=hz(BRICK_NOTES[row]);
+  tone(effectsBus,t,pitch,.10,"square",.070,pitch*.85);
+  tone(effectsBus,t+.032,pitch*1.5,.078,"triangle",.073,pitch*1.23);
  }else if(kind==="paddle"){
   tone(effectsBus,t,480,.083,"square",.115,285);
  }else if(kind==="wall"){
@@ -351,33 +354,35 @@ function stepSplash(dt){
 }
 function drawSplash(s){
  const t=Math.max(0,s.age-FALL_TIME);
- const alpha=Math.min(1,s.age*7)*Math.min(1,(SPLASH_TIME-s.age)*6);
- const edge=6;
+ const visible=Math.min(1,s.age*8)*Math.min(1,(SPLASH_TIME-s.age)*6);
+ const hitX=ball.x;
  ctx.save();
- ctx.beginPath();ctx.rect(edge,0,W-edge*2,H-edge);ctx.clip();
- ctx.globalAlpha=alpha*.75;
- ctx.fillStyle="#153754";ctx.fillRect(edge,WATER,W-edge*2,H-WATER);
- ctx.strokeStyle="#68e9ff";ctx.lineWidth=2;ctx.beginPath();
- for(let i=edge;i<=W-edge;i+=4){
-  const delta=i-ball.x;
-  const wave=Math.sin(delta*.13-t*22)*Math.max(0,2.4-Math.abs(delta)*.023)*Math.max(0,1-t*1.35);
-  ctx.lineTo(i,WATER+wave);
- }
- ctx.stroke();
+ ctx.beginPath();ctx.rect(6,0,W-12,H-6);ctx.clip();
+ // The water is a small pool at the impact point, not a strip across the floor.
+ ctx.globalAlpha=visible*.86;
+ ctx.fillStyle="#22446c";
+ ctx.beginPath();ctx.ellipse(hitX,WATER+5,46,8,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle="#68e9ff";ctx.lineWidth=2;
+ ctx.beginPath();ctx.ellipse(hitX,WATER+2,40,4,0,0,Math.PI*2);ctx.stroke();
  if(s.hit){
   for(let i=0;i<3;i++){
-   const ripple=t-i*.09;
+   const ripple=t-i*.075;
    if(ripple<0||ripple>.55)continue;
-   ctx.globalAlpha=(1-ripple/.55)*alpha*.82;
-   ctx.beginPath();ctx.ellipse(ball.x,WATER+3,4+ripple*112,1+ripple*15,0,0,Math.PI*2);ctx.stroke();
+   ctx.globalAlpha=(1-ripple/.55)*visible*.92;
+   ctx.beginPath();ctx.ellipse(hitX,WATER+3,7+ripple*126,2+ripple*14,0,0,Math.PI*2);ctx.stroke();
   }
-  ctx.fillStyle="#b9faff";
-  for(let i=0;i<8;i++){
-   const dy=(-65-(i%4)*12)*t+192*t*t;
+  if(t<.19){
+   ctx.globalAlpha=visible*(1-t/.19);
+   ctx.fillStyle="#e3ffff";
+   ctx.beginPath();ctx.ellipse(hitX,WATER-3,5+t*25,3+t*16,0,0,Math.PI*2);ctx.fill();
+  }
+  for(let i=0;i<13;i++){
+   const dx=(i-6)*21*t;
+   const dy=(-124-(i%4)*34)*t+355*t*t;
    if(dy>=0)continue;
-   ctx.globalAlpha=Math.max(0,1-t/.48)*alpha;
-   const dx=(i-3.5)*18*t;
-   ctx.fillRect(ball.x+dx,WATER+dy,3,3+(i%2));
+   ctx.globalAlpha=Math.max(0,1-t/.58)*visible;
+   ctx.fillStyle=i%3===0?"#e3ffff":i%3===1?"#7ef5ff":"#499aff";
+   ctx.beginPath();ctx.ellipse(hitX+dx,WATER+dy,2+i%3,3+i%3,dx*.018,0,Math.PI*2);ctx.fill();
   }
  }
  ctx.restore();
@@ -403,7 +408,7 @@ function step(dt){
  }
  for(const b of bricks){
   if(!b.live||ball.x+R<b.x||ball.x-R>b.x+BW||ball.y+R<b.y||ball.y-R>b.y+BH)continue;
-  b.live=false;score+=10*(ROWS-b.row);hud();burst(b);effect("brick");
+  b.live=false;score+=10*(ROWS-b.row);hud();burst(b);effect("brick",b.row);
   if((ox+R<=b.x&&ball.vx>0)||(ox-R>=b.x+BW&&ball.vx<0))ball.vx=-ball.vx;
   else ball.vy=-ball.vy;
   const speed=Math.hypot(ball.vx,ball.vy), factor=Math.min(675,speed+7)/speed;
