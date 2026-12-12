@@ -160,7 +160,8 @@ let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
 let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bricks=[], particles=[], sound=true, audio;
-let touchId=null, touchDir=0, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
+const activeTouches=new Map();
+let touchDir=0, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, last=0, debt=0;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const format=n=>String(n).padStart(5,"0");
@@ -331,7 +332,7 @@ function hud(){
  }));
  display.setAttribute("aria-label",lives===1?"1 paleta de reserva":lives+" paletas de reserva");
 }
-function clearTouch(){touchId=null;touchDir=0}
+function clearTouch(){activeTouches.clear();touchDir=0}
 function showScreen(which){
  const inGame=which==="game";
  document.querySelector("main").classList.toggle("in-menu",!inGame);
@@ -549,20 +550,33 @@ document.querySelector("main").addEventListener("contextmenu",e=>{
  if(e.pointerType==="touch"||(!e.pointerType&&matchMedia("(pointer:coarse)").matches))e.preventDefault();
 });
 const directionAt=x=>x<document.documentElement.clientWidth/2?-1:1;
-document.addEventListener("pointerdown",e=>{
- if(e.pointerType==="mouse"||touchId!==null||(state!=="ready"&&state!=="playing"))return;
- if(e.target.closest("button,a,input,[role=button]"))return;
- touchId=e.pointerId;touchDir=directionAt(e.clientX);
- e.target.setPointerCapture?.(e.pointerId);
- launch();
-});
-document.addEventListener("pointermove",e=>{if(e.pointerId===touchId)touchDir=directionAt(e.clientX);});
-for(const ev of ["pointerup","pointercancel","lostpointercapture"]){
- document.addEventListener(ev,e=>{if(e.pointerId===touchId)clearTouch();});
+function syncTouchDirection(){
+ const first=activeTouches.values().next();
+ touchDir=first.done?0:directionAt(first.value);
 }
+document.addEventListener("pointerdown",e=>{
+ if(e.pointerType==="mouse"||(state!=="ready"&&state!=="playing"))return;
+ if(e.target.closest("button,a,input,[role=button]"))return;
+ const first=activeTouches.size===0;
+ activeTouches.set(e.pointerId,e.clientX);
+ e.target.setPointerCapture?.(e.pointerId);
+ syncTouchDirection();
+ if(first)launch();
+});
+document.addEventListener("pointermove",e=>{
+ if(!activeTouches.has(e.pointerId))return;
+ activeTouches.set(e.pointerId,e.clientX);
+ syncTouchDirection();
+});
+for(const ev of ["pointerup","pointercancel","lostpointercapture"]){
+ document.addEventListener(ev,e=>{if(activeTouches.delete(e.pointerId))syncTouchDirection();});
+}
+addEventListener("resize",syncTouchDirection);
 addEventListener("keydown",e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return;
  const k=e.key.toLowerCase();
+ // Leave Space to the focused pause-menu button, just like Enter.
+ if(state==="paused"&&k===" "&&document.activeElement?.matches("button"))return;
  if(state==="cover"||state==="levels"){
   if(state==="levels"&&k==="escape"){e.preventDefault();showCover();return;}
   const options=state==="cover"?[$("play"),$("level-menu")]:[...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back")];
