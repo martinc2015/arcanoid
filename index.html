@@ -160,7 +160,7 @@ let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
 let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bricks=[], particles=[], sound=true, audio;
-let touchId=null, touchDir=0, effectsBus=null, splashNoise=null, splash=null;
+let touchId=null, touchDir=0, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, last=0, debt=0;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const format=n=>String(n).padStart(5,"0");
@@ -194,6 +194,8 @@ function tone(bus,t,f,dt,type,vol,to=f){
  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.006);
  g.gain.exponentialRampToValueAtTime(.0001,t+dt);
  o.connect(g);g.connect(bus);o.start(t);o.stop(t+dt+.01);
+ o.addEventListener("ended",()=>{o.disconnect();g.disconnect();},{once:true});
+ return o;
 }
 // PSG-style square wave with discrete timer and volume steps, not a sampled hit.
 const brickClock=1500000/16;
@@ -248,6 +250,25 @@ function waterHit(t){
  tone(effectsBus,t+.073,238,.082,"sine",.061,440);
  tone(effectsBus,t+.151,330,.074,"sine",.045,570);
 }
+function stopRoundJingle(){
+ if(!clearBus)return;
+ clearBus.disconnect();
+ clearBus=null;
+}
+function roundJingle(t){
+ stopRoundJingle();
+ const out=audio.createGain();
+ clearBus=out;out.connect(effectsBus);
+ // An original PSG-style round fanfare: two quick phrases and a final chord.
+ const lead=[[0,74,.075],[.095,78,.075],[.19,81,.11],[.34,83,.095],[.46,81,.10],[.61,86,.31]];
+ for(const [at,note,duration] of lead)tone(out,t+at,psgPitch(hz(note)),duration,"square",.063);
+ for(const [at,note,duration] of [[0,50,.16],[.19,57,.14],[.34,55,.18],[.61,50,.35]]){
+  tone(out,t+at,hz(note),duration,"triangle",.057);
+ }
+ tone(out,t+.61,psgPitch(hz(78)),.27,"square",.029);
+ const tail=tone(out,t+.61,psgPitch(hz(81)),.35,"square",.029);
+ tail.addEventListener("ended",()=>{if(clearBus===out)stopRoundJingle();},{once:true});
+}
 function effect(kind,row){
  if(!sound||audio?.state!=="running"||!effectsBus)return;
  const t=audio.currentTime;
@@ -264,7 +285,7 @@ function effect(kind,row){
  }else if(kind==="splash"){
   waterHit(t);
  }else if(kind==="win"){
-  [523,659,784,1047].forEach((n,i)=>tone(effectsBus,t+i*.085,psgPitch(n),.10,"square",.063));
+  roundJingle(t);
  }
 }
 function makeBricks(){
@@ -322,13 +343,13 @@ function showScreen(which){
 function alignBall(){ball.x=x+PW/2;ball.y=PY-12}
 function showReady(){splash=null;state="ready";clearTouch();x=(W-PW)/2;alignBall();ball.vx=ball.vy=0}
 function start(index=0,carry=false){
- wake();level=index;makeBricks();particles=[];keys.clear();
+ stopRoundJingle();wake();level=index;makeBricks();particles=[];keys.clear();
  if(!carry){score=0;lives=RESERVES;}
  hud();showReady();showScreen("game");
  canvas.focus({preventScroll:true});
 }
 function showCover(focus=true){
- splash=null;state="cover";keys.clear();clearTouch();showScreen("cover");
+ stopRoundJingle();splash=null;state="cover";keys.clear();clearTouch();showScreen("cover");
  if(focus)$("play").focus({preventScroll:true});
 }
 function showLevels(){
@@ -507,7 +528,7 @@ $("again").addEventListener("click",()=>state==="paused"?togglePause():state==="
 $("home").addEventListener("click",()=>showCover());
 $("sound").addEventListener("click",()=>{
  sound=!sound;$("sound").setAttribute("aria-pressed",String(sound));$("sound").textContent=sound?"Sonido: sí":"Sonido: no";
- if(sound)wake();
+ if(sound)wake();else stopRoundJingle();
  if(effectsBus)effectsBus.gain.value=sound?1:0;
 });
 for(const gesture of ["pointerup","touchend","keydown","click"]){
