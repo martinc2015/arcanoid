@@ -70,6 +70,12 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  .touch-play header,.touch-play footer{width:min(100%,540px)}
  .touch-play .court{width:min(100%,480px,calc((100svh - 95px) * 6 / 7))}
 }
+@media(pointer:coarse) and (orientation:landscape) and (max-height:330px){
+ /* A short court can be smaller than the pause/result dialog. */
+ #result{position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+ #result .panel{flex:0 0 auto;margin:auto}
+ html.touch-play:has(#result:not([hidden])),html.touch-play:has(#result:not([hidden])) body{touch-action:pan-y}
+}
 @media(max-width:350px){.reserves{gap:3px}.actions button{padding-inline:5px}}
 @media (hover:hover) and (pointer:fine) and (min-width:640px){
  .touch-play main{
@@ -193,10 +199,12 @@ const LEVELS=[
   layout:["22.....22","2##...##2",".2##.##2.","..2###2..","22.###.22","2#######2","###.2.###","..2#.#2.."]}
 ];
 const progressKey="arcanoid-level-unlocked-v1";
+const soundKey="arcanoid-sound-v1";
 let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
 let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bricks=[], particles=[], sound=true, audio;
+try{sound=localStorage.getItem(soundKey)!=="off";}catch(_){}
 const activeTouches=new Map();
 let touchDir=0, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, last=0, debt=0;
@@ -562,9 +570,15 @@ function resetPad(neutral=false){
  padIndex=-1;padDir=padY=padX=0;padA=padB=padStart=false;
  if(neutral)padNeedsNeutral=true;
 }
-function padNavigate(options,direction){
+function navigateMenu(options,direction){
  const i=options.indexOf(document.activeElement);
- options[i<0?(direction<0?options.length-1:0):(i+direction+options.length)%options.length].focus({preventScroll:true});
+ const next=options[i<0?(direction<0?options.length-1:0):(i+direction+options.length)%options.length];
+ next.focus({preventScroll:true});
+ const list=next.closest(".level-list");
+ if(!list)return;
+ const item=next.getBoundingClientRect(),visible=list.getBoundingClientRect(),margin=4;
+ if(item.top-margin<visible.top)list.scrollTop+=item.top-margin-visible.top;
+ else if(item.bottom+margin>visible.bottom)list.scrollTop+=item.bottom+margin-visible.bottom;
 }
 function pollPad(){
  if(document.hidden||!document.hasFocus()){resetPad(padIndex>=0);return;}
@@ -595,7 +609,7 @@ function pollPad(){
   if(state==="paused")togglePause();else showCover();
   return;
  }
- if(menuDirection)padNavigate(options,menuDirection);
+ if(menuDirection)navigateMenu(options,menuDirection);
  if(aPressed)(options.includes(document.activeElement)?document.activeElement:options[0]).click();
 }
 
@@ -612,8 +626,14 @@ $("level-back").addEventListener("click",()=>showCover());
 $("pause").addEventListener("click",togglePause);
 $("again").addEventListener("click",()=>state==="paused"?togglePause():state==="win"&&level<LEVELS.length-1?start(level+1,true):start(level));
 $("home").addEventListener("click",()=>showCover());
+function syncSoundButton(){
+ $("sound").setAttribute("aria-pressed",String(sound));
+ $("sound").textContent=sound?"Sonido: sí":"Sonido: no";
+}
+syncSoundButton();
 $("sound").addEventListener("click",()=>{
- sound=!sound;$("sound").setAttribute("aria-pressed",String(sound));$("sound").textContent=sound?"Sonido: sí":"Sonido: no";
+ sound=!sound;syncSoundButton();
+ try{localStorage.setItem(soundKey,sound?"on":"off");}catch(_){}
  if(sound)wake();else stopRoundJingle();
  if(effectsBus)effectsBus.gain.value=sound?1:0;
 });
@@ -666,8 +686,7 @@ addEventListener("keydown",e=>{
   if(state==="levels"&&k==="escape"){e.preventDefault();showCover();return;}
   const options=state==="cover"?[$("play"),$("level-menu")]:[...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back")];
   if(k==="arrowup"||k==="arrowdown"){
-   e.preventDefault();const i=options.indexOf(document.activeElement);
-   options[i<0?(k==="arrowup"?options.length-1:0):(i+(k==="arrowup"?-1:1)+options.length)%options.length].focus();
+   e.preventDefault();navigateMenu(options,k==="arrowup"?-1:1);
   }else if(k==="enter"&&!e.repeat&&!document.activeElement?.matches("button")){
    e.preventDefault();options[0].click();
   }
