@@ -40,7 +40,10 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
  .level-list{grid-template-columns:1fr 1fr;max-height:55svh;margin:6px 0}
 }
 .level-list button{margin:0!important;padding-inline:14px;display:grid;grid-template-columns:2ch 1fr;text-align:left;gap:12px}
-.level-list button:disabled{opacity:.57;cursor:default}
+.level-list button:disabled,.level-actions button:disabled{opacity:.57;cursor:default}
+.level-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.level-actions button{margin:0!important}
+#level-reset-confirm{border-color:#d582a1;color:#ffd8e5}
 @media(pointer:coarse){
  .mobile-tip{display:inline}.desktop-tip{display:none}
  main,main *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -131,9 +134,21 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
 <section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
   <div class="panel">
     <h2 id="levels-title">NIVELES</h2>
-    <p>Elegí un nivel que ya hayas alcanzado.</p>
-    <div id="level-list" class="level-list"></div>
-    <button id="level-back" type="button">Volver</button>
+    <div id="level-picker">
+      <p id="level-help" role="status">Elegí un nivel que ya hayas alcanzado.</p>
+      <div id="level-list" class="level-list"></div>
+      <div class="level-actions">
+        <button id="level-back" type="button">Volver</button>
+        <button id="level-reset" type="button">Resetear</button>
+      </div>
+    </div>
+    <div id="reset-progress" hidden role="group" aria-label="Confirmar reinicio de niveles">
+      <p>¿Resetear los niveles? Solo quedará disponible el nivel 1 en este navegador.</p>
+      <div class="level-actions">
+        <button id="level-reset-cancel" type="button">Cancelar</button>
+        <button id="level-reset-confirm" type="button">Resetear niveles</button>
+      </div>
+    </div>
   </div>
 </section>
 <div class="court" id="court" hidden>
@@ -437,15 +452,38 @@ function showCover(focus=true){
  stopRoundJingle();resetPowers();splash=null;state="cover";keys.clear();clearTouch();showScreen("cover");
  if(focus)$("play").focus({preventScroll:true});
 }
-function showLevels(){
+function showLevels({focusReset=false,resetDone=false}={}){
  state="levels";showScreen("levels");
+ $("reset-progress").hidden=true;$("level-picker").hidden=false;
+ $("level-help").textContent=resetDone?"Niveles reiniciados. Solo está disponible el nivel 1.":"Elegí un nivel que ya hayas alcanzado.";
+ $("level-reset").disabled=unlocked===0;
  const buttons=LEVELS.map((item,i)=>{
   const button=document.createElement("button");button.type="button";button.disabled=i>unlocked;
   const number=document.createElement("span"), name=document.createElement("span");
   number.textContent=String(i+1);name.textContent=item.name+(button.disabled?" · Bloqueado":"");
   button.append(number,name);button.addEventListener("click",()=>start(i));return button;
  });
- $("level-list").replaceChildren(...buttons);buttons[0].focus({preventScroll:true});
+ $("level-list").replaceChildren(...buttons);$("level-list").scrollTop=0;
+ (focusReset&&!$("level-reset").disabled?$("level-reset"):buttons[0]).focus({preventScroll:true});
+}
+function openLevelReset(){
+ if(state!=="levels"||unlocked===0)return;
+ state="reset-confirm";
+ $("level-picker").hidden=true;$("reset-progress").hidden=false;
+ $("level-reset-cancel").focus({preventScroll:true});
+}
+function cancelLevelReset(){if(state==="reset-confirm")showLevels({focusReset:true});}
+function confirmLevelReset(){
+ if(state!=="reset-confirm")return;
+ unlocked=0;
+ try{localStorage.removeItem(progressKey);}catch(_){}
+ showLevels({resetDone:true});
+}
+function menuOptions(){
+ if(state==="cover")return [$("play"),$("level-menu")];
+ if(state==="levels")return [...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back"),...($("level-reset").disabled?[]:[$("level-reset")])];
+ if(state==="reset-confirm")return [$("level-reset-cancel"),$("level-reset-confirm")];
+ return null;
 }
 function launch(){
  if(state!=="ready")return;
@@ -741,12 +779,10 @@ function pollPad(){
  if(aPressed||bPressed||startPressed||menuDirection)document.documentElement.classList.add("pad-focus");
  if(startPressed&&["ready","playing","sinking","paused"].includes(state)){togglePause();return;}
  if(aPressed&&(state==="ready"||state==="playing")){action();return;}
- const options=state==="cover"?[$("play"),$("level-menu")]:
-  state==="levels"?[...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back")]:
-  ["paused","win","lost"].includes(state)?[$("again"),$("home")]:null;
+ const options=menuOptions()??(["paused","win","lost"].includes(state)?[$("again"),$("home")]:null);
  if(!options)return;
  if(bPressed&&state!=="cover"){
-  if(state==="paused")togglePause();else showCover();
+  if(state==="paused")togglePause();else if(state==="reset-confirm")cancelLevelReset();else showCover();
   return;
  }
  if(menuDirection)navigateMenu(options,menuDirection);
@@ -763,6 +799,9 @@ function tick(now){
 $("play").addEventListener("click",()=>start());
 $("level-menu").addEventListener("click",showLevels);
 $("level-back").addEventListener("click",()=>showCover());
+$("level-reset").addEventListener("click",openLevelReset);
+$("level-reset-cancel").addEventListener("click",cancelLevelReset);
+$("level-reset-confirm").addEventListener("click",confirmLevelReset);
 $("pause").addEventListener("click",togglePause);
 $("again").addEventListener("click",()=>state==="paused"?togglePause():state==="win"&&level<LEVELS.length-1?start(level+1,true):start(level));
 $("home").addEventListener("click",()=>showCover());
@@ -824,11 +863,14 @@ addEventListener("keydown",e=>{
  const k=e.key.toLowerCase();
  // Leave Space to the focused pause-menu button, just like Enter.
  if(state==="paused"&&k===" "&&document.activeElement?.matches("button"))return;
- if(state==="cover"||state==="levels"){
-  if(state==="levels"&&k==="escape"){e.preventDefault();showCover();return;}
-  const options=state==="cover"?[$("play"),$("level-menu")]:[...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back")];
-  if(k==="arrowup"||k==="arrowdown"){
-   e.preventDefault();navigateMenu(options,k==="arrowup"?-1:1);
+ const options=menuOptions();
+ if(options){
+  if(k==="escape"&&state!=="cover"){
+   e.preventDefault();if(state==="reset-confirm")cancelLevelReset();else showCover();return;
+  }
+  const vertical=k==="arrowup"||k==="arrowdown",horizontal=k==="arrowleft"||k==="arrowright";
+  if(vertical||(horizontal&&state==="reset-confirm")){
+   e.preventDefault();navigateMenu(options,(k==="arrowup"||k==="arrowleft")?-1:1);
   }else if(k==="enter"&&!e.repeat&&!document.activeElement?.matches("button")){
    e.preventDefault();options[0].click();
   }
