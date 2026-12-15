@@ -129,7 +129,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
     <button id="play" class="play" type="button">JUGAR</button>
     <button id="level-menu" type="button">NIVELES</button>
   </div>
-  <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Espacio para lanzar o disparar · Mando: A, ☰ pausa</span><span class="mobile-tip">Mantené tocado un lado para moverte · Tocá para lanzar o disparar</span></p>
+  <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Espacio para lanzar o disparar · Mando: A, ☰ pausa</span><span class="mobile-tip">Mantené un lado para moverte o arrastrá para guiar la barra · Tocá para lanzar o disparar</span></p>
 </section>
 <section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
   <div class="panel">
@@ -152,7 +152,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
   </div>
 </section>
 <div class="court" id="court" hidden>
-  <canvas id="canvas" width="600" height="700" tabindex="0" aria-label="Campo de Arcanoid. Usá las flechas o mantené tocada la mitad izquierda o derecha. Lanzá con espacio o un toque."></canvas>
+  <canvas id="canvas" width="600" height="700" tabindex="0" aria-label="Campo de Arcanoid. Usá las flechas, mantené tocado un lado o arrastrá el dedo para mover la barra. Lanzá con espacio o un toque."></canvas>
   <section id="result" class="overlay" aria-labelledby="result-title" hidden>
     <div class="panel">
       <p class="eyebrow">◆ ARCANOID ◆</p>
@@ -229,7 +229,7 @@ const keys=new Set();
 let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bricks=[], particles=[], sound=true, audio;
 try{sound=localStorage.getItem(soundKey)!=="off";}catch(_){}
 const activeTouches=new Map();
-let touchDir=0, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
+let touchDir=0, touchAim=null, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, balls=[ball], last=0, debt=0;
 let capsule=null, beams=[], paddleMode="";
 let laserCooldown=0, slowFactor=1, mouseFire=false;
@@ -423,7 +423,7 @@ function hud(){
  }));
  display.setAttribute("aria-label",lives===1?"1 paleta de reserva":lives+" paletas de reserva");
 }
-function clearTouch(){activeTouches.clear();touchDir=0}
+function clearTouch(){activeTouches.clear();touchDir=0;touchAim=null}
 function showScreen(which){
  const inGame=which==="game";
  document.querySelector("main").classList.toggle("in-menu",!inGame);
@@ -663,7 +663,8 @@ function step(dt){
  if(state!=="ready"&&state!=="playing")return;
  const left=keys.has("arrowleft")||keys.has("a"), right=keys.has("arrowright")||keys.has("d");
  const rightLimit=W-paddleWidth()-9;
- x=clamp(x+(touchDir||(Number(right)-Number(left))||padDir)*530*dt,9,rightLimit);
+ if(touchAim!==null)x=clamp(touchAim-paddleWidth()/2,9,rightLimit);
+ else x=clamp(x+(touchDir||(Number(right)-Number(left))||padDir)*530*dt,9,rightLimit);
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt}
  if(particles.length)particles=particles.filter(p=>p.t>0);
  if(state==="ready"){alignBall();return}
@@ -836,28 +837,37 @@ document.querySelector("main").addEventListener("contextmenu",e=>{
  if(e.pointerType==="touch"||(!e.pointerType&&matchMedia("(pointer:coarse)").matches))e.preventDefault();
 });
 const directionAt=x=>x<document.documentElement.clientWidth/2?-1:1;
-function syncTouchDirection(){
- const first=activeTouches.values().next();
- touchDir=first.done?0:directionAt(first.value);
+const TOUCH_DRAG_PX=12;
+function syncTouchControl(){
+ const touch=activeTouches.values().next().value;
+ touchDir=touch&&!touch.dragging?directionAt(touch.clientX):0;
+ touchAim=null;
+ if(touch?.dragging){
+  const r=canvas.getBoundingClientRect();
+  if(r.width>0)touchAim=(touch.clientX-r.left)*W/r.width;
+ }
 }
 document.addEventListener("pointerdown",e=>{
  if(e.pointerType==="mouse"||(state!=="ready"&&state!=="playing"))return;
  if(e.target.closest("button,a,input,[role=button]"))return;
  const first=activeTouches.size===0;
- activeTouches.set(e.pointerId,e.clientX);
+ activeTouches.set(e.pointerId,{startX:e.clientX,clientX:e.clientX,dragging:false});
  e.target.setPointerCapture?.(e.pointerId);
- syncTouchDirection();
+ syncTouchControl();
  if(first)action();
 });
 document.addEventListener("pointermove",e=>{
- if(!activeTouches.has(e.pointerId))return;
- activeTouches.set(e.pointerId,e.clientX);
- syncTouchDirection();
+ const touch=activeTouches.get(e.pointerId);
+ if(!touch)return;
+ touch.clientX=e.clientX;
+ // Ignore small finger drift when the player holds one side like a joystick.
+ if(Math.abs(touch.clientX-touch.startX)>=TOUCH_DRAG_PX)touch.dragging=true;
+ syncTouchControl();
 });
 for(const ev of ["pointerup","pointercancel","lostpointercapture"]){
- document.addEventListener(ev,e=>{if(activeTouches.delete(e.pointerId))syncTouchDirection();});
+ document.addEventListener(ev,e=>{if(activeTouches.delete(e.pointerId))syncTouchControl();});
 }
-addEventListener("resize",syncTouchDirection);
+addEventListener("resize",syncTouchControl);
 addEventListener("keydown",e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return;
  const k=e.key.toLowerCase();
