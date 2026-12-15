@@ -179,10 +179,10 @@ const LEFT=(W-(COLS*BW+(COLS-1)*GAP))/2;
 const BRICK_NOTES=[88,86,84,81,79,76,74,72];
 const RESERVES=5;
 const CAPSULES={
- S:{color:"#ffad69",name:"Bola lenta"},C:{color:"#8cff83",name:"Atrapar y relanzar"},
- E:{color:"#9298ff",name:"Paleta ancha"},D:{color:"#78eaff",name:"Multibola"},
- L:{color:"#ff798b",name:"Láser"},B:{color:"#f5a0ee",name:"Salida a la derecha"},
- P:{color:"#ecedf6",name:"+1 vida"}
+ S:{color:"#ffad69"},C:{color:"#8cff83"},
+ E:{color:"#9298ff"},D:{color:"#78eaff"},
+ L:{color:"#ff798b"},B:{color:"#f5a0ee"},
+ P:{color:"#ecedf6"}
 };
 const POWER_ORDER=["E","S","C","D","L","P","B"];
 const CAP_W=34,CAP_H=16,LASER_RATE=.21, LASER_SPEED=690;
@@ -216,7 +216,7 @@ try{sound=localStorage.getItem(soundKey)!=="off";}catch(_){}
 const activeTouches=new Map();
 let touchDir=0, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, balls=[ball], last=0, debt=0;
-let capsule=null, beams=[], paddleMode="", powerNotice="", powerNoticeTime=0;
+let capsule=null, beams=[], paddleMode="";
 let laserCooldown=0, slowFactor=1, exitOpen=false, exitArmed=false, mouseFire=false;
 const paddleWidth=()=>paddleMode==="E"?158:PW;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
@@ -412,7 +412,7 @@ function showScreen(which){
 }
 function resetPowers(){
  capsule=null;beams=[];paddleMode="";slowFactor=1;exitOpen=exitArmed=false;
- powerNotice="";powerNoticeTime=laserCooldown=0;mouseFire=false;
+ laserCooldown=0;mouseFire=false;
 }
 function alignBall(){ball.x=x+paddleWidth()/2;ball.y=PY-12}
 function showReady(){
@@ -561,7 +561,7 @@ function equip(kind){
   balls=[-.29,0,.29].map(delta=>({x:ball.x,y:ball.y,vx:speed*Math.sin(aim+delta),vy:sign*speed*Math.cos(aim+delta)}));
   ball=balls[1];
  }
- powerNotice=CAPSULES[kind].name;powerNoticeTime=2.35;effect("power");
+ effect("power");
 }
 function hitBrick(brick){
  if(!brick.live)return;
@@ -622,7 +622,6 @@ function step(dt){
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt}
  if(particles.length)particles=particles.filter(p=>p.t>0);
  if(state==="ready"){alignBall();return}
- if(powerNoticeTime>0)powerNoticeTime-=dt;
  if(exitOpen){
   if(x<rightLimit-8)exitArmed=true;
   if(exitArmed&&x>=rightLimit-.1){end(true);return;}
@@ -700,11 +699,6 @@ function draw(){
   }
  }
  if(splash)drawSplash(splash);
- if(state==="playing"&&powerNoticeTime>0){
-  ctx.save();ctx.translate(W/2,H-12);ctx.scale(horizontalUnit,1);
-  ctx.textAlign="center";ctx.font="700 18px system-ui";ctx.fillStyle="#f6e9ff";ctx.fillText(powerNotice,0,0);
-  ctx.restore();
- }
  if(state==="ready"){
   ctx.fillStyle="#f4ecff";ctx.textAlign="center";ctx.font="600 25px system-ui";
   ctx.save();ctx.translate(W/2,H*.73);ctx.scale(horizontalUnit,1);
