@@ -181,10 +181,10 @@ const RESERVES=5;
 const CAPSULES={
  S:{color:"#ffad69"},C:{color:"#8cff83"},
  E:{color:"#9298ff"},D:{color:"#78eaff"},
- L:{color:"#ff798b"},B:{color:"#f5a0ee"},
+ L:{color:"#ff798b"},
  P:{color:"#ecedf6"}
 };
-const POWER_ORDER=["E","S","C","D","L","P","B"];
+const POWER_ORDER=["E","S","C","D","L","P"];
 const CAP_W=34,CAP_H=16,LASER_RATE=.21, LASER_SPEED=690;
 const WATER=H-20, FALL_TIME=.24, SPLASH_TIME=1.05;
 // Original adaptations of the arcade motifs, arranged for this board's nine columns.
@@ -217,7 +217,7 @@ const activeTouches=new Map();
 let touchDir=0, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, balls=[ball], last=0, debt=0;
 let capsule=null, beams=[], paddleMode="";
-let laserCooldown=0, slowFactor=1, exitOpen=false, exitArmed=false, mouseFire=false;
+let laserCooldown=0, slowFactor=1, mouseFire=false;
 const paddleWidth=()=>paddleMode==="E"?158:PW;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const format=n=>String(n).padStart(5,"0");
@@ -344,6 +344,14 @@ function effect(kind,row){
  }else if(kind==="power"){
   tone(effectsBus,t,psgPitch(523),.07,"triangle",.105);
   tone(effectsBus,t+.06,psgPitch(784),.12,"square",.044);
+ }else if(kind==="extra-life"){
+  // A short, original two-voice 1-UP riff, distinct from the normal pickup chirp.
+  for(const [offset,note,length] of [[0,72,.070],[.076,76,.067],[.151,79,.070],[.229,84,.089],[.326,88,.172]]){
+   tone(effectsBus,t+offset,psgPitch(hz(note)),length,"square",.058);
+  }
+  tone(effectsBus,t+.151,hz(55),.13,"triangle",.072);
+  tone(effectsBus,t+.326,hz(60),.18,"triangle",.083);
+  tone(effectsBus,t+.326,psgPitch(hz(84)),.12,"square",.027);
  }else if(kind==="laser"){
   tone(effectsBus,t,psgPitch(670),.06,"triangle",.073,psgPitch(190));
  }else if(kind==="win"){
@@ -411,7 +419,7 @@ function showScreen(which){
  if(inGame)sizeCourt();
 }
 function resetPowers(){
- capsule=null;beams=[];paddleMode="";slowFactor=1;exitOpen=exitArmed=false;
+ capsule=null;beams=[];paddleMode="";slowFactor=1;
  laserCooldown=0;mouseFire=false;
 }
 function alignBall(){ball.x=x+paddleWidth()/2;ball.y=PY-12}
@@ -548,7 +556,6 @@ function equip(kind){
  paddleMode=["E","L","C"].includes(kind)?kind:"";
  beams=[];laserCooldown=0;
  x=clamp(center-paddleWidth()/2,9,W-paddleWidth()-9);
- exitOpen=kind==="B";exitArmed=false;
  if(kind==="P"){lives++;hud();}
  if(kind==="S"){
   const next=Math.max(.55,slowFactor*.76), ratio=next/slowFactor;
@@ -561,7 +568,7 @@ function equip(kind){
   balls=[-.29,0,.29].map(delta=>({x:ball.x,y:ball.y,vx:speed*Math.sin(aim+delta),vy:sign*speed*Math.cos(aim+delta)}));
   ball=balls[1];
  }
- effect("power");
+ effect(kind==="P"?"extra-life":"power");
 }
 function hitBrick(brick){
  if(!brick.live)return;
@@ -622,10 +629,6 @@ function step(dt){
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt}
  if(particles.length)particles=particles.filter(p=>p.t>0);
  if(state==="ready"){alignBall();return}
- if(exitOpen){
-  if(x<rightLimit-8)exitArmed=true;
-  if(exitArmed&&x>=rightLimit-.1){end(true);return;}
- }
  laserCooldown=Math.max(0,laserCooldown-dt);
  if(padA||activeTouches.size||mouseFire||keys.has(" "))shootLaser();
  for(let i=beams.length-1;i>=0;i--){
@@ -672,11 +675,6 @@ function draw(){
  }
  for(const p of particles){ctx.globalAlpha=Math.min(1,p.t*4);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,5,5)}
  ctx.globalAlpha=1;
- if(exitOpen){
-  ctx.fillStyle="#703565";ctx.fillRect(W-21,PY-29,15,46);
-  ctx.fillStyle=CAPSULES.B.color;ctx.fillRect(W-10,PY-29,4,46);
-  ctx.font="bold 21px monospace";ctx.textAlign="right";ctx.fillText("→",W-24,PY-10);
- }
  if(capsule){
   const c=capsule,left=c.x-CAP_W/2,top=c.y-CAP_H/2;
   ctx.fillStyle="#09091d";ctx.fillRect(left-2,top-2,CAP_W+4,CAP_H+4);
