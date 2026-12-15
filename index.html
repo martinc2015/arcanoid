@@ -129,7 +129,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
     <button id="play" class="play" type="button">JUGAR</button>
     <button id="level-menu" type="button">NIVELES</button>
   </div>
-  <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Espacio para lanzar o disparar · Mando: A, ☰ pausa</span><span class="mobile-tip">Mantené un lado para moverte o arrastrá para guiar la barra · Tocá para lanzar o disparar</span></p>
+  <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Lanzar o disparar: Espacio, Enter, 0 o punto · Mando: A, ☰ pausa</span><span class="mobile-tip">Mantené un lado para moverte o arrastrá para guiar la barra · Tocá para lanzar o disparar</span></p>
 </section>
 <section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
   <div class="panel">
@@ -152,7 +152,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
   </div>
 </section>
 <div class="court" id="court" hidden>
-  <canvas id="canvas" width="600" height="700" tabindex="0" aria-label="Campo de Arcanoid. Usá las flechas, mantené tocado un lado o arrastrá el dedo para mover la barra. Lanzá con espacio o un toque."></canvas>
+  <canvas id="canvas" width="600" height="700" tabindex="0" aria-label="Campo de Arcanoid. Usá las flechas, mantené tocado un lado o arrastrá el dedo para mover la barra. Lanzá con Espacio, Enter, cero, punto o un toque."></canvas>
   <section id="result" class="overlay" aria-labelledby="result-title" hidden>
     <div class="panel">
       <p class="eyebrow">◆ ARCANOID ◆</p>
@@ -226,6 +226,8 @@ const soundKey="arcanoid-sound-v1";
 let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
+const actionKeys=[" ","enter","0",".","Numpad0","NumpadDecimal"];
+const gameKey=e=>e.code==="Numpad0"||e.code==="NumpadDecimal"?e.code:e.key.toLowerCase();
 let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bricks=[], particles=[], sound=true, audio;
 try{sound=localStorage.getItem(soundKey)!=="off";}catch(_){}
 const activeTouches=new Map();
@@ -669,7 +671,7 @@ function step(dt){
  if(particles.length)particles=particles.filter(p=>p.t>0);
  if(state==="ready"){alignBall();return}
  laserCooldown=Math.max(0,laserCooldown-dt);
- if(padA||activeTouches.size||mouseFire||keys.has(" "))shootLaser();
+ if(padA||activeTouches.size||mouseFire||actionKeys.some(k=>keys.has(k)))shootLaser();
  for(let i=beams.length-1;i>=0;i--){
   const shot=beams[i],prev=shot.y;
   shot.y-=LASER_SPEED*dt;
@@ -739,7 +741,7 @@ function draw(){
  if(state==="ready"){
   ctx.fillStyle="#f4ecff";ctx.textAlign="center";ctx.font="600 25px system-ui";
   ctx.save();ctx.translate(W/2,H*.73);ctx.scale(horizontalUnit,1);
-  ctx.fillText(matchMedia("(pointer:coarse)").matches?"Tocá para lanzar":"Espacio o clic para lanzar",0,0);
+  ctx.fillText(matchMedia("(pointer:coarse)").matches?"Tocá para lanzar":"Espacio, Enter, 0, punto o clic para lanzar",0,0);
   ctx.restore();
  }
 }
@@ -886,12 +888,20 @@ addEventListener("keydown",e=>{
   }
   return;
  }
- if(["arrowleft","arrowright","a","d"," ","escape","p"].includes(k)&&(state==="ready"||state==="playing"||state==="sinking"||state==="paused")){
+ const control=gameKey(e);
+ if(actionKeys.includes(control)){
+  if((state==="ready"||state==="playing")&&!(k==="enter"&&document.activeElement?.matches("button"))){
+   e.preventDefault();keys.add(control);
+   if(!e.repeat)action();
+  }
+  return;
+ }
+ if(["arrowleft","arrowright","a","d","escape","p"].includes(k)&&(state==="ready"||state==="playing"||state==="sinking"||state==="paused")){
   e.preventDefault();keys.add(k);
-  if(!e.repeat){if(k===" ")action();if(k==="escape"||k==="p")togglePause();}
+  if(!e.repeat&&(k==="escape"||k==="p"))togglePause();
  }
 });
-addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
+addEventListener("keyup",e=>keys.delete(gameKey(e)));
 for(const event of ["pointerdown","keydown"])addEventListener(event,()=>document.documentElement.classList.remove("pad-focus"));
 addEventListener("blur",()=>{keys.clear();clearTouch();resetPad(true);mouseFire=false;});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTouch();resetPad(true);if(state==="playing"||state==="sinking")togglePause()}});
