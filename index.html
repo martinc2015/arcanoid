@@ -52,7 +52,7 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 @media(max-height:480px) and (orientation:landscape){.menu-screen{grid-template-columns:1fr 1fr;gap:8px 12px}.menu-screen h1,.menu-screen .eyebrow,.menu-tip{grid-column:1/-1}.menu-art{width:min(34vw,56svh)}.menu-buttons{align-self:center}}
 .actions{display:flex;gap:6px}
 button{font:650 .87rem system-ui,sans-serif;color:#f6f2ff;background:#201e40;border:1px solid #716ba1;border-radius:7px;padding:7px 10px;min-height:37px;cursor:pointer;touch-action:manipulation}
-button:hover{border-color:var(--mint)} button:focus-visible{outline:3px solid #fef3c6;outline-offset:3px}
+button:hover{border-color:var(--mint)} button:focus-visible,.pad-focus button:focus{outline:3px solid #fef3c6;outline-offset:3px}
 .court{position:relative;aspect-ratio:6/7;border:1px solid #6d73b1;border-radius:13px;overflow:hidden;box-shadow:0 0 34px #6467fa40;background:#10122c}
 canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:auto}
 .overlay{position:absolute;inset:0;display:grid;place-items:center;padding:12px;text-align:center;background:linear-gradient(#09091dcc,#151132e8)}
@@ -120,7 +120,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
     <button id="play" class="play" type="button">JUGAR</button>
     <button id="level-menu" type="button">NIVELES</button>
   </div>
-  <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Espacio para lanzar</span><span class="mobile-tip">Mantené tocado un lado para moverte · Tocá para lanzar</span></p>
+  <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Espacio para lanzar · Mando: A lanza, ☰ pausa</span><span class="mobile-tip">Mantené tocado un lado para moverte · Tocá para lanzar</span></p>
 </section>
 <section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
   <div class="panel">
@@ -491,7 +491,7 @@ function step(dt){
  if(state==="sinking"){stepSplash(dt);return;}
  if(state!=="ready"&&state!=="playing")return;
  const left=keys.has("arrowleft")||keys.has("a"), right=keys.has("arrowright")||keys.has("d");
- x=clamp(x+(touchDir||Number(right)-Number(left))*530*dt,9,W-PW-9);
+ x=clamp(x+(touchDir||(Number(right)-Number(left))||padDir)*530*dt,9,W-PW-9);
  for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt}
  particles=particles.filter(p=>p.t>0);
  if(state==="ready"){alignBall();return}
@@ -556,7 +556,51 @@ function draw(){
   ctx.restore();
  }
 }
+// The browser exposes Xbox controllers with the standard Gamepad API mapping.
+let padIndex=-1,padDir=0,padY=0,padX=0,padA=false,padB=false,padStart=false,padNeedsNeutral=false;
+function resetPad(neutral=false){
+ padIndex=-1;padDir=padY=padX=0;padA=padB=padStart=false;
+ if(neutral)padNeedsNeutral=true;
+}
+function padNavigate(options,direction){
+ const i=options.indexOf(document.activeElement);
+ options[i<0?(direction<0?options.length-1:0):(i+direction+options.length)%options.length].focus({preventScroll:true});
+}
+function pollPad(){
+ if(document.hidden||!document.hasFocus()){resetPad(padIndex>=0);return;}
+ let pads;
+ try{pads=navigator.getGamepads?.();}catch(_){resetPad();return;}
+ const pad=pads?.[padIndex]?.connected&&pads[padIndex].mapping==="standard"
+  ?pads[padIndex]:Array.from(pads||[]).find(p=>p?.connected&&p.mapping==="standard");
+ if(!pad){resetPad();return;}
+ if(pad.index!==padIndex){resetPad();padIndex=pad.index;}
+ const down=i=>Boolean(pad.buttons[i]?.pressed);
+ const axis=(minus,plus,i)=>down(minus)||down(plus)?Number(down(plus))-Number(down(minus)):Math.abs(pad.axes[i]||0)>.5?Math.sign(pad.axes[i]):0;
+ const dx=axis(14,15,0),dy=axis(12,13,1),a=down(0),b=down(1),start=down(9);
+ if(padNeedsNeutral){
+  if(!dx&&!dy&&!a&&!b&&!start)padNeedsNeutral=false;
+  return;
+ }
+ const aPressed=a&&!padA,bPressed=b&&!padB,startPressed=start&&!padStart;
+ const menuDirection=(dy&&dy!==padY)?dy:(dx&&dx!==padX)?dx:0;
+ padDir=dx;padX=dx;padY=dy;padA=a;padB=b;padStart=start;
+ if(aPressed||bPressed||startPressed||menuDirection)document.documentElement.classList.add("pad-focus");
+ if(startPressed&&["ready","playing","sinking","paused"].includes(state)){togglePause();return;}
+ if(state==="ready"&&aPressed){wake();launch();return;}
+ const options=state==="cover"?[$("play"),$("level-menu")]:
+  state==="levels"?[...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back")]:
+  ["paused","win","lost"].includes(state)?[$("again"),$("home")]:null;
+ if(!options)return;
+ if(bPressed&&state!=="cover"){
+  if(state==="paused")togglePause();else showCover();
+  return;
+ }
+ if(menuDirection)padNavigate(options,menuDirection);
+ if(aPressed)(options.includes(document.activeElement)?document.activeElement:options[0]).click();
+}
+
 function tick(now){
+ pollPad();
  if(!last)last=now;
  const dt=Math.min((now-last)/1000,.05);last=now;debt+=dt;
  for(;debt>=STEP;debt-=STEP)step(STEP);
@@ -635,8 +679,9 @@ addEventListener("keydown",e=>{
  }
 });
 addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
-addEventListener("blur",()=>{keys.clear();clearTouch();});
-document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTouch();if(state==="playing"||state==="sinking")togglePause()}});
+for(const event of ["pointerdown","keydown"])addEventListener(event,()=>document.documentElement.classList.remove("pad-focus"));
+addEventListener("blur",()=>{keys.clear();clearTouch();resetPad(true);});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTouch();resetPad(true);if(state==="playing"||state==="sinking")togglePause()}});
 showCover(false);
 requestAnimationFrame(tick);
 </script>
