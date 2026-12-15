@@ -232,6 +232,7 @@ let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bri
 try{sound=localStorage.getItem(soundKey)!=="off";}catch(_){}
 const activeTouches=new Map();
 let touchDir=0, touchAim=null, effectsBus=null, clearBus=null, splashNoise=null, splash=null;
+const extraSplashes=[];
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, balls=[ball], last=0, debt=0;
 let capsule=null, beams=[], paddleMode="";
 let laserCooldown=0, slowFactor=1, mouseFire=false;
@@ -441,7 +442,7 @@ function resetPowers(){
 }
 function alignBall(){ball.x=x+paddleWidth()/2;ball.y=PY-12}
 function showReady(){
- resetPowers();splash=null;state="ready";clearTouch();x=(W-PW)/2;
+ resetPowers();splash=null;extraSplashes.length=0;state="ready";clearTouch();x=(W-PW)/2;
  ball={x:0,y:0,vx:0,vy:0};balls=[ball];alignBall();
 }
 function start(index=0,carry=false){
@@ -451,7 +452,7 @@ function start(index=0,carry=false){
  canvas.focus({preventScroll:true});
 }
 function showCover(focus=true){
- stopRoundJingle();resetPowers();splash=null;state="cover";keys.clear();clearTouch();showScreen("cover");
+ stopRoundJingle();resetPowers();splash=null;extraSplashes.length=0;state="cover";keys.clear();clearTouch();showScreen("cover");
  if(focus)$("play").focus({preventScroll:true});
 }
 function showLevels({focusReset=false,resetDone=false}={}){
@@ -496,7 +497,7 @@ function panel(title,detail,button){
  $("result").hidden=false;$("again").focus({preventScroll:true});
 }
 function end(won){
- state=won?"win":"lost";resetPowers();keys.clear();clearTouch();$("pause").hidden=true;
+ state=won?"win":"lost";extraSplashes.length=0;resetPowers();keys.clear();clearTouch();$("pause").hidden=true;
  const advances=won&&level<LEVELS.length-1;
  if(advances&&unlocked<level+1){
   unlocked=level+1;
@@ -538,10 +539,9 @@ function stepSplash(dt){
   if(s.lastBall)end(false);else showReady();
  }
 }
-function drawSplash(s){
+function drawSplash(s,hitX){
  const t=Math.max(0,s.age-FALL_TIME);
  const visible=Math.min(1,s.age*8)*Math.min(1,(SPLASH_TIME-s.age)*6);
- const hitX=ball.x;
  ctx.save();
  ctx.beginPath();ctx.rect(6,0,W-12,H-6);ctx.clip();
  // The water is a small pool at the impact point, not a strip across the floor.
@@ -661,6 +661,13 @@ function stepBall(body,dt){
  return !(body.vy>0&&body.y>=PY-R+2);
 }
 function step(dt){
+ if(state==="playing"||state==="sinking"){
+  for(let i=extraSplashes.length-1;i>=0;i--){
+   const ripple=extraSplashes[i];
+   ripple.age+=dt;
+   if(ripple.age>=SPLASH_TIME)extraSplashes.splice(i,1);
+  }
+ }
  if(state==="sinking"){stepSplash(dt);return;}
  if(state!=="ready"&&state!=="playing")return;
  const left=keys.has("arrowleft")||keys.has("a"), right=keys.has("arrowright")||keys.has("d");
@@ -689,6 +696,8 @@ function step(dt){
   if(!alive){
    balls.splice(i,1);
    if(!balls.length){ball=body;beginSplash();return;}
+   // A spare ball only makes ripples: keep the remaining balls and controls live.
+   extraSplashes.push({age:FALL_TIME,hit:true,x:clamp(body.x,10,W-10)});
    if(body===ball)ball=balls[0];
   }
  }
@@ -737,7 +746,8 @@ function draw(){
    ctx.fillStyle="#fff2a4";ctx.beginPath();ctx.ellipse(body.x,body.y,R*horizontalUnit,R,0,0,Math.PI*2);ctx.fill();
   }
  }
- if(splash)drawSplash(splash);
+ for(const ripple of extraSplashes)drawSplash(ripple,ripple.x);
+ if(splash)drawSplash(splash,ball.x);
  if(state==="ready"){
   ctx.fillStyle="#f4ecff";ctx.textAlign="center";ctx.font="600 25px system-ui";
   ctx.save();ctx.translate(W/2,H*.73);ctx.scale(horizontalUnit,1);
