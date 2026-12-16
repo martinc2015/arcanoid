@@ -35,7 +35,8 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .menu-record{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--mint)}
 .menu-record-label{font:850 .76rem ui-monospace,monospace;letter-spacing:.12em}
 .result-score{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:10px 0 14px;color:#f6f2ff;font:750 .88rem system-ui,sans-serif}
-#result .panel #record-notice{color:var(--mint);font-weight:800;margin-top:-3px}
+#result .panel #record-notice{display:grid;justify-items:center;gap:3px;margin:0 auto 12px;padding:5px 7px;border:1px solid #5cbca9;border-radius:8px;background:#0c292bd9;color:var(--mint);font-weight:800}
+#record-notice strong{font-weight:900;line-height:1;text-shadow:0 0 12px #62ffd66b}
 .mobile-tip{display:none}
 .level-list{display:grid;gap:7px;margin:12px 0;max-height:min(52svh,430px);overflow-y:auto;overscroll-behavior:contain;padding:4px}
 #levels .panel{width:min(100%,440px)}
@@ -67,7 +68,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:au
 .eyebrow{margin:0 0 8px;color:var(--mint);font:800 clamp(.64rem,2.4vw,.78rem) ui-monospace,monospace;letter-spacing:.19em}
 h1,h2{margin:0;line-height:1;text-wrap:balance}
 h1{font:1000 clamp(1.95rem,8vw,3.55rem) ui-monospace,monospace;letter-spacing:-.08em;text-shadow:2px 2px #9156f6,-2px 0 #25c9b9;color:#fff2e7}
-h2{font-size:clamp(1.35rem,5vw,2rem)}
+h2,#record-notice strong{font-size:clamp(1.35rem,5vw,2rem)}
 .panel p:not(.eyebrow){margin:12px 0 17px;color:#ddd4f6;font-size:clamp(.76rem,2.8vw,.95rem);line-height:1.35}
 .play{min-width:70%;min-height:43px;background:var(--mint);border-color:var(--mint);color:#102831;font-weight:850}
 .panel button+button{margin-top:8px}
@@ -87,6 +88,12 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  /* Keep pause and result actions outside the clipped court in short desktop windows. */
  #result{position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain}
  #result .panel{flex:0 0 auto;margin:auto}
+}
+@media(orientation:landscape) and (max-height:480px){
+ /* Leave enough room for the record banner without clipping the actions. */
+ #result:has(#record-notice:not([hidden])){position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+ #result:has(#record-notice:not([hidden])) .panel{flex:0 0 auto;margin:auto}
+ html.touch-play:has(#result:not([hidden]) #record-notice:not([hidden])),html.touch-play:has(#result:not([hidden]) #record-notice:not([hidden])) body{touch-action:pan-y}
 }
 @media(max-width:350px){.reserves{gap:3px}.actions button{padding-inline:5px}}
 @media (hover:hover) and (pointer:fine) and (min-width:640px){
@@ -182,7 +189,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
           <svg viewBox="0 0 29 7" aria-hidden="true"><path id="result-score-off" class="unlit"/><path id="result-score-on" class="lit"/></svg>
         </output>
       </div>
-      <p id="record-notice" hidden>¡Felicitaciones, nuevo récord!</p>
+      <p id="record-notice" hidden><span>¡Felicitaciones!</span><strong lang="en">NEW HIGH SCORE</strong></p>
       <button id="again" class="play" type="button"></button>
       <button id="home" type="button">Volver al menú</button>
     </div>
