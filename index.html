@@ -79,6 +79,11 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  #result .panel{flex:0 0 auto;margin:auto}
  html.touch-play:has(#result:not([hidden])),html.touch-play:has(#result:not([hidden])) body{touch-action:pan-y}
 }
+@media(pointer:fine) and (max-height:360px){
+ /* Keep pause and result actions outside the clipped court in short desktop windows. */
+ #result{position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain}
+ #result .panel{flex:0 0 auto;margin:auto}
+}
 @media(max-width:350px){.reserves{gap:3px}.actions button{padding-inline:5px}}
 @media (hover:hover) and (pointer:fine) and (min-width:640px){
  .touch-play main{
