@@ -32,6 +32,9 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .menu-buttons{display:grid;gap:8px;width:min(76%,260px)}
 .menu-buttons button{min-width:0;min-height:44px;margin:0!important;font:800 1.05rem ui-monospace,monospace;letter-spacing:.04em}
 .menu-tip{margin:0;color:#c7c5e3;font-size:.82rem}
+.menu-record{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--mint)}
+.menu-record-label{font:850 .76rem ui-monospace,monospace;letter-spacing:.12em}
+#result .panel #record-notice{color:var(--mint);font-weight:800;margin-top:-3px}
 .mobile-tip{display:none}
 .level-list{display:grid;gap:7px;margin:12px 0;max-height:min(52svh,430px);overflow-y:auto;overscroll-behavior:contain;padding:4px}
 #levels .panel{width:min(100%,440px)}
@@ -135,6 +138,13 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
     <button id="level-menu" type="button">NIVELES</button>
   </div>
   <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Lanzar o disparar: Espacio, Enter, 0 o punto · Mando: A, ☰ pausa</span><span class="mobile-tip">Mantené un lado para moverte o arrastrá para guiar la barra · Tocá para lanzar o disparar</span></p>
+  <div class="menu-record">
+    <span class="menu-record-label" id="high-score-label">HIGH SCORE</span>
+    <output class="flipper" aria-labelledby="high-score-label" aria-live="off">
+      <span class="visually-hidden" id="high-score">00000</span>
+      <svg viewBox="0 0 29 7" aria-hidden="true"><path id="high-score-off" class="unlit"/><path id="high-score-on" class="lit"/></svg>
+    </output>
+  </div>
 </section>
 <section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
   <div class="panel">
@@ -162,6 +172,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
     <div class="panel">
       <p class="eyebrow">◆ ARCANOID ◆</p>
       <h2 id="result-title"></h2><p id="result-detail"></p>
+      <p id="record-notice" hidden>¡Felicitaciones, nuevo récord!</p>
       <button id="again" class="play" type="button"></button>
       <button id="home" type="button">Volver al menú</button>
     </div>
@@ -229,6 +240,22 @@ const LEVELS=[
 ];
 const progressKey="arcanoid-level-unlocked-v1";
 const soundKey="arcanoid-sound-v1";
+const highScoreKey="arcanoid-high-score-v1";
+function readHighScore(){
+ try{
+  const value=Number(localStorage.getItem(highScoreKey));
+  if(Number.isSafeInteger(value)&&value>=0&&value<=99999)return value;
+ }catch(_){}
+ return 0;
+}
+let highScore=readHighScore();
+function recordScore(){
+ highScore=Math.max(highScore,readHighScore());
+ if(score<=highScore)return false;
+ highScore=score;
+ try{localStorage.setItem(highScoreKey,String(highScore));}catch(_){}
+ return true;
+}
 let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
@@ -415,9 +442,9 @@ const DOT_DIGITS=[
  "01110/10001/10001/01110/10001/10001/01110",
  "01110/10001/10001/01111/00001/00001/01110",
 ].map(digit=>digit.split("/"));
-function drawScore(){
- const value=format(score);
- $("score").textContent="Puntaje: "+value;
+function drawFlipper(id,points,label=""){
+ const value=format(points);
+ $(id).textContent=label+value;
  const off=[],on=[];
  for(let i=0;i<value.length;i++){
   const rows=DOT_DIGITS[Number(value[i])];
@@ -426,11 +453,11 @@ function drawScore(){
    (rows[row][col]==="1"?on:off).push(dot);
   }
  }
- $("score-off").setAttribute("d",off.join(""));
- $("score-on").setAttribute("d",on.join(""));
+ $(id+"-off").setAttribute("d",off.join(""));
+ $(id+"-on").setAttribute("d",on.join(""));
 }
 function hud(){
- drawScore();
+ drawFlipper("score",score,"Puntaje: ");
  const display=$("lives");
  if(display.children.length===lives)return;
  display.replaceChildren(...Array.from({length:lives},()=>{
@@ -464,6 +491,8 @@ function start(index=0,carry=false){
  canvas.focus({preventScroll:true});
 }
 function showCover(focus=true){
+ highScore=Math.max(highScore,readHighScore());
+ drawFlipper("high-score",highScore);
  stopRoundJingle();resetPowers();splash=null;extraSplashes.length=0;state="cover";keys.clear();clearTouch();showScreen("cover");
  if(focus)$("play").focus({preventScroll:true});
 }
@@ -504,8 +533,9 @@ function launch(){
  if(state!=="ready")return;
  state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-LEVELS[level].speed;effect("launch");
 }
-function panel(title,detail,button){
+function panel(title,detail,button,newRecord=false){
  $("result-title").textContent=title;$("result-detail").textContent=detail;$("again").textContent=button;
+ $("record-notice").hidden=!newRecord;
  $("result").hidden=false;$("again").focus({preventScroll:true});
 }
 function end(won){
@@ -517,7 +547,7 @@ function end(won){
  }
  panel(won?(advances?"¡Nivel "+(level+1)+" completado!":"¡Ganaste!"):"GAME OVER",
        (advances?"Próximo: "+LEVELS[level+1].name+" · Puntaje: ":won?"Completaste los "+LEVELS.length+" niveles · Puntaje final: ":"Puntaje final: ")+format(score),
-       advances?"Siguiente nivel":"Jugar de nuevo");
+       advances?"Siguiente nivel":"Jugar de nuevo",!advances&&recordScore());
  if(won)effect("win");
 }
 function togglePause(){
