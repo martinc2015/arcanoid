@@ -69,6 +69,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:au
 h1,h2{margin:0;line-height:1;text-wrap:balance}
 h1{font:1000 clamp(1.95rem,8vw,3.55rem) ui-monospace,monospace;letter-spacing:-.08em;text-shadow:2px 2px #9156f6,-2px 0 #25c9b9;color:#fff2e7}
 h2,#record-notice strong{font-size:clamp(1.35rem,5vw,2rem)}
+#result-title.victory-title{display:flex;flex-wrap:wrap;justify-content:center;gap:.12em .28em;font:950 clamp(1.7rem,6vw,3.2rem)/1 system-ui,sans-serif;text-shadow:0 0 12px #ae8eff45}
 .panel p:not(.eyebrow){margin:12px 0 17px;color:#ddd4f6;font-size:clamp(.76rem,2.8vw,.95rem);line-height:1.35}
 .play{min-width:70%;min-height:43px;background:var(--mint);border-color:var(--mint);color:#102831;font-weight:850}
 .panel button+button{margin-top:8px}
@@ -91,9 +92,9 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
 }
 @media(orientation:landscape) and (max-height:480px){
  /* Leave enough room for the record banner without clipping the actions. */
- #result:has(#record-notice:not([hidden])){position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
- #result:has(#record-notice:not([hidden])) .panel{flex:0 0 auto;margin:auto}
- html.touch-play:has(#result:not([hidden]) #record-notice:not([hidden])),html.touch-play:has(#result:not([hidden]) #record-notice:not([hidden])) body{touch-action:pan-y}
+ #result:has(.victory-title, #record-notice:not([hidden])){position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+ #result:has(.victory-title, #record-notice:not([hidden])) .panel{flex:0 0 auto;margin:auto}
+ html.touch-play:has(#result:not([hidden]) :is(.victory-title, #record-notice:not([hidden]))),html.touch-play:has(#result:not([hidden]) :is(.victory-title, #record-notice:not([hidden]))) body{touch-action:pan-y}
 }
 @media(max-width:350px){.reserves{gap:3px}.actions button{padding-inline:5px}}
 @media (hover:hover) and (pointer:fine) and (min-width:640px){
@@ -551,12 +552,33 @@ function launch(){
  state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-LEVELS[level].speed;effect("launch");
 }
 function panel(title,detail,button,newRecord=false,finalScore=null){
- $("result-title").textContent=title;$("result-detail").textContent=detail;$("again").textContent=button;
+ const heading=$("result-title");
+ const victory=state==="win"&&level===LEVELS.length-1;
+ heading.classList.toggle("victory-title",victory);
+ heading.textContent=title;
+ heading.removeAttribute("lang");
+ if(victory){
+  heading.lang="en";
+  const colors=LEVELS[0].colors;
+  let index=0;
+  const words=title.split(" ").map(word=>{
+   const group=document.createElement("span");
+   for(const letter of word){
+    const glyph=document.createElement("span");
+    glyph.textContent=letter;glyph.style.color=colors[index++%colors.length];
+    group.append(glyph);
+   }
+   return group;
+  });
+  heading.replaceChildren(...words.flatMap((word,i)=>i?[" ",word]:[word]));
+ }
+ $("result-detail").textContent=detail;$("again").textContent=button;
  $("result-detail").hidden=!detail;
  $("result-score-row").hidden=finalScore===null;
  if(finalScore!==null)drawFlipper("result-score",finalScore);
  $("record-notice").hidden=!newRecord;
- $("result").hidden=false;$("again").focus({preventScroll:true});
+ $("again").hidden=victory;
+ $("result").hidden=false;$(victory?"home":"again").focus({preventScroll:true});
 }
 function end(won){
  state=won?"win":"lost";extraSplashes.length=0;resetPowers();keys.clear();clearTouch();$("pause").hidden=true;
@@ -565,7 +587,7 @@ function end(won){
   unlocked=level+1;
   try{localStorage.setItem(progressKey,String(unlocked));}catch(_){}
  }
- panel(won?(advances?"¡Nivel "+(level+1)+" completado!":"¡Ganaste!"):"GAME OVER",
+ panel(won?(advances?"¡Nivel "+(level+1)+" completado!":"YOU WIN THE GAME"):"GAME OVER",
        advances?"Próximo: "+LEVELS[level+1].name+" · Puntaje: "+format(score):won?"Completaste los "+LEVELS.length+" niveles":"",
        advances?"Siguiente nivel":"Jugar de nuevo",!advances&&recordScore(),advances?null:score);
  if(won)effect("win");
@@ -854,7 +876,7 @@ function pollPad(){
  if(aPressed||bPressed||startPressed||menuDirection)document.documentElement.classList.add("pad-focus");
  if(startPressed&&["ready","playing","sinking","paused"].includes(state)){togglePause();return;}
  if(aPressed&&(state==="ready"||state==="playing")){action();return;}
- const options=menuOptions()??(["paused","win","lost"].includes(state)?[$("again"),$("home")]:null);
+ const options=menuOptions()??(["paused","win","lost"].includes(state)?[$("again"),$("home")].filter(b=>!b.hidden):null);
  if(!options)return;
  if(bPressed&&state!=="cover"){
   if(state==="paused")togglePause();else if(state==="reset-confirm")cancelLevelReset();else showCover();
