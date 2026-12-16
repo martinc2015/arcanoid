@@ -202,9 +202,10 @@ const CAPSULES={
  S:{color:"#ffad69"},C:{color:"#8cff83"},
  E:{color:"#9298ff"},D:{color:"#78eaff"},
  L:{color:"#ff798b"},
- P:{color:"#ecedf6"}
+ P:{color:"#ecedf6"},
+ R:{color:"#ff655c"}
 };
-const POWER_ORDER=["E","S","C","D","L","P"];
+const POWER_ORDER=["E","S","C","D","L","P","R"];
 const CAP_W=34,CAP_H=16,LASER_RATE=.21, LASER_SPEED=690;
 const WATER=H-20, FALL_TIME=.24, SPLASH_TIME=1.05;
 // Original adaptations of the arcade motifs, arranged for this board's nine columns.
@@ -241,7 +242,7 @@ const extraSplashes=[];
 let ball={x:W/2,y:PY-R-2,vx:0,vy:0}, balls=[ball], last=0, debt=0;
 let capsule=null, beams=[], paddleMode="";
 let laserCooldown=0, slowFactor=1, mouseFire=false;
-const paddleWidth=()=>paddleMode==="E"?158:PW;
+const paddleWidth=()=>paddleMode==="E"?158:paddleMode==="R"?72:PW;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const format=n=>String(n).padStart(5,"0");
 const backdrop=document.createElement("canvas");backdrop.width=W;backdrop.height=H;
@@ -367,6 +368,12 @@ function effect(kind,row){
  }else if(kind==="power"){
   tone(effectsBus,t,psgPitch(523),.07,"triangle",.105);
   tone(effectsBus,t+.06,psgPitch(784),.12,"square",.044);
+ }else if(kind==="shrink"){
+  // A brief descending arcade riff for the penalty capsule.
+  for(const [offset,note,length] of [[0,76,.075],[.08,72,.077],[.16,69,.09],[.25,64,.15]]){
+   tone(effectsBus,t+offset,psgPitch(hz(note)),length,"square",.052);
+  }
+  tone(effectsBus,t+.25,hz(45),.14,"triangle",.067);
  }else if(kind==="extra-life"){
   // A short, original two-voice 1-UP riff, distinct from the normal pickup chirp.
   for(const [offset,note,length] of [[0,72,.070],[.076,76,.067],[.151,79,.070],[.229,84,.089],[.326,88,.172]]){
@@ -598,7 +605,7 @@ function action(){
 function equip(kind){
  const center=x+paddleWidth()/2;
  for(const body of balls)releaseBall(body);
- paddleMode=["E","L","C"].includes(kind)?kind:"";
+ paddleMode=["E","L","C","R"].includes(kind)?kind:"";
  beams=[];laserCooldown=0;
  x=clamp(center-paddleWidth()/2,9,W-paddleWidth()-9);
  if(kind==="P"){lives++;hud();}
@@ -613,7 +620,7 @@ function equip(kind){
   balls=[-.29,0,.29].map(delta=>({x:ball.x,y:ball.y,vx:speed*Math.sin(aim+delta),vy:sign*speed*Math.cos(aim+delta)}));
   ball=balls[1];
  }
- effect(kind==="P"?"extra-life":"power");
+ effect(kind==="P"?"extra-life":kind==="R"?"shrink":"power");
 }
 function hitBrick(brick){
  if(!brick.live)return;
