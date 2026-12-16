@@ -32,8 +32,7 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .menu-buttons{display:grid;gap:8px;width:min(76%,260px)}
 .menu-buttons button{min-width:0;min-height:44px;margin:0!important;font:800 1.05rem ui-monospace,monospace;letter-spacing:.04em}
 .menu-tip{margin:0;color:#c7c5e3;font-size:.82rem}
-.menu-record{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;color:var(--mint)}
-.menu-record button{font-size:.74rem;min-height:32px;padding:4px 8px}
+.menu-record{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--mint)}
 .menu-record-label{font:850 .76rem ui-monospace,monospace;letter-spacing:.12em}
 .result-score{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:10px 0 14px;color:#f6f2ff;font:750 .88rem system-ui,sans-serif}
 #result .panel #record-notice{color:var(--mint);font-weight:800;margin-top:-3px}
@@ -146,8 +145,8 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
       <span class="visually-hidden" id="high-score">00000</span>
       <svg viewBox="0 0 29 7" aria-hidden="true"><path id="high-score-off" class="unlit"/><path id="high-score-on" class="lit"/></svg>
     </output>
-    <button id="high-score-reset" type="button" hidden>Resetear récord</button>
-    <button id="high-score-cancel" type="button" hidden>Cancelar</button>
+
+
   </div>
 </section>
 <section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
@@ -501,31 +500,9 @@ function start(index=0,carry=false){
  hud();showReady();showScreen("game");
  canvas.focus({preventScroll:true});
 }
-function syncHighScoreMenu(){
- drawFlipper("high-score",highScore);
- $("high-score-reset").hidden=highScore===0;
- $("high-score-reset").textContent="Resetear récord";
- $("high-score-cancel").hidden=true;
-}
-function resetHighScore(){
- if($("high-score-cancel").hidden){
-  $("high-score-reset").textContent="Sí, borrar récord";
-  $("high-score-cancel").hidden=false;
-  $("high-score-cancel").focus({preventScroll:true});
-  return;
- }
- try{localStorage.removeItem(highScoreKey);}catch(_){return;}
- highScore=0;
- syncHighScoreMenu();
- $("play").focus({preventScroll:true});
-}
-function cancelHighScoreReset(){
- syncHighScoreMenu();
- (highScore?$("high-score-reset"):$("play")).focus({preventScroll:true});
-}
 function showCover(focus=true){
  highScore=Math.max(highScore,readHighScore());
- syncHighScoreMenu();
+ drawFlipper("high-score",highScore);
  stopRoundJingle();resetPowers();splash=null;extraSplashes.length=0;state="cover";keys.clear();clearTouch();showScreen("cover");
  if(focus)$("play").focus({preventScroll:true});
 }
@@ -557,7 +534,7 @@ function confirmLevelReset(){
  showLevels({resetDone:true});
 }
 function menuOptions(){
- if(state==="cover")return [$("play"),$("level-menu"),$("high-score-reset"),$("high-score-cancel")].filter(b=>!b.hidden);
+ if(state==="cover")return [$("play"),$("level-menu")];
  if(state==="levels")return [...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back"),...($("level-reset").disabled?[]:[$("level-reset")])];
  if(state==="reset-confirm")return [$("level-reset-cancel"),$("level-reset-confirm")];
  return null;
@@ -872,7 +849,6 @@ function pollPad(){
  if(aPressed&&(state==="ready"||state==="playing")){action();return;}
  const options=menuOptions()??(["paused","win","lost"].includes(state)?[$("again"),$("home")]:null);
  if(!options)return;
- if(bPressed&&state==="cover"&&!$("high-score-cancel").hidden){cancelHighScoreReset();return;}
  if(bPressed&&state!=="cover"){
   if(state==="paused")togglePause();else if(state==="reset-confirm")cancelLevelReset();else showCover();
   return;
@@ -890,12 +866,10 @@ function tick(now){
 }
 $("play").addEventListener("click",()=>start());
 $("level-menu").addEventListener("click",showLevels);
-$("high-score-reset").addEventListener("click",resetHighScore);
-$("high-score-cancel").addEventListener("click",cancelHighScoreReset);
 addEventListener("storage",e=>{
  if(e.key===highScoreKey||e.key===null){
   highScore=readHighScore();
-  if(state==="cover")syncHighScoreMenu();
+  if(state==="cover")drawFlipper("high-score",highScore);
  }
 });
 $("level-back").addEventListener("click",()=>showCover());
@@ -974,7 +948,6 @@ addEventListener("keydown",e=>{
  if(state==="paused"&&k===" "&&document.activeElement?.matches("button"))return;
  const options=menuOptions();
  if(options){
-  if(k==="escape"&&state==="cover"&&!$("high-score-cancel").hidden){e.preventDefault();cancelHighScoreReset();return;}
   if(k==="escape"&&state!=="cover"){
    e.preventDefault();if(state==="reset-confirm")cancelLevelReset();else showCover();return;
   }
