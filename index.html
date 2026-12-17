@@ -37,11 +37,8 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .result-score{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:10px 0 14px;color:#f6f2ff;font:750 .88rem system-ui,sans-serif}
 #result .panel #record-notice{display:grid;justify-items:center;gap:3px;margin:0 auto 12px;padding:5px 7px;border:1px solid #5cbca9;border-radius:8px;background:#0c292bd9;color:var(--mint);font-weight:800}
 #record-notice strong{font-weight:900;line-height:1;text-shadow:0 0 12px #62ffd66b}
-#ranking .panel{grid-column:1/-1;width:min(100%,440px);min-width:0}
-.rank-list{margin:10px 0 14px;padding-left:28px;max-height:36svh;overflow:auto;text-align:left}
-.rank-list li{padding:5px 0;color:var(--mint)}
-.rank-entry{display:flex;justify-content:space-between;gap:10px;font:700 .94rem ui-monospace,monospace}
-.rank-entry span{overflow-wrap:anywhere}
+.remote-record-info{color:#c7c5e3;font-size:.78rem;overflow-wrap:anywhere;min-width:0}
+.menu-record{flex-wrap:wrap}
 .record-form{display:grid;gap:6px;text-align:left;margin:0 0 12px}
 .record-form label{font-weight:750}
 .record-row{display:flex;flex-wrap:wrap;gap:6px}
@@ -163,26 +160,17 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
   <div class="menu-buttons">
     <button id="play" class="play" type="button">JUGAR</button>
     <button id="level-menu" type="button">NIVELES</button>
-    <button id="rank-menu" type="button">RANKING</button>
   </div>
   <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Lanzar o disparar: Espacio, Enter, 0 o punto · Mando: A, ☰ pausa</span><span class="mobile-tip">Mantené un lado para moverte o arrastrá para guiar la barra · Tocá para lanzar o disparar</span></p>
   <div class="menu-record">
     <span class="menu-record-label" id="high-score-label">HIGH SCORE</span>
-    <output class="flipper" aria-labelledby="high-score-label" aria-live="off">
+    <output class="flipper" id="remote-record-value" aria-labelledby="high-score-label" hidden>
       <span class="visually-hidden" id="high-score">00000</span>
       <svg viewBox="0 0 29 7" aria-hidden="true"><path id="high-score-off" class="unlit"/><path id="high-score-on" class="lit"/></svg>
     </output>
+    <span class="remote-record-info" id="remote-record-info" role="status">DreamLo no conectado</span>
 
 
-  </div>
-</section>
-<section id="ranking" class="menu-screen" hidden aria-labelledby="rank-title">
-  <div class="panel">
-    <p class="eyebrow">◆ ARCANOID ◆</p>
-    <h2 id="rank-title">RANKING</h2>
-    <p id="rank-note" role="status"></p>
-    <ol class="rank-list" id="rank-list" hidden></ol>
-    <button id="rank-back" type="button">Volver</button>
   </div>
 </section>
 <section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
@@ -223,7 +211,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
         <label for="record-name">¿Con qué nombre guardás el récord?</label>
         <div class="record-row">
           <input id="record-name" type="text" maxlength="16" required autocomplete="off" placeholder="Tu apodo">
-          <button id="record-save" type="submit">Guardar</button>
+          <button id="record-save" type="submit">Publicar</button>
         </div>
         <small id="record-status" role="status"></small>
       </form>
@@ -318,74 +306,54 @@ const LEVELS=[
 ];
 const progressKey="arcanoid-level-unlocked-v1";
 const soundKey="arcanoid-sound-v1";
-const highScoreKey="arcanoid-high-score-v1";
-const recordNameKey="arcanoid-record-name-v1";
-// The private DreamLo code belongs only in the server proxy, never in Pages.
+// Configure only the server endpoint. The private DreamLo code never goes here.
 const RANKING_API="";
 const cleanName=value=>String(value??"").trim().replace(/\s+/g," ");
 const validName=value=>typeof value==="string"&&/^[\p{L}\p{N} _.-]{1,16}$/u.test(value);
-let namedRecord=null;
-try{namedRecord=JSON.parse(localStorage.getItem(recordNameKey));}catch(_){}
-let recordPrompt=0, rankRequest=0;
+let recordPrompt=0, remoteRequest=0;
 function setRecordPrompt(points){
  recordPrompt++;
  $("record-form").hidden=!points;
- $("record-name").value=validName(namedRecord?.name)?namedRecord.name:"";
+ $("record-name").value="";
  $("record-name").disabled=false;
  $("record-name").setCustomValidity("");
  $("record-save").disabled=false;
- $("record-save").textContent=RANKING_API?"Publicar":"Guardar";
- $("record-status").textContent=RANKING_API?"Tu apodo y puntaje serán visibles en el ranking público.":"Se guarda solo en este navegador.";
+ $("record-status").textContent="Tu apodo y puntaje serán públicos.";
 }
 async function rankingRequest(options){
- const response=await fetch(RANKING_API,{credentials:"omit",signal:AbortSignal.timeout(6000),...options});
- if(!response.ok)throw Error("Ranking no disponible");
+ const response=await fetch(RANKING_API,{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(6000),...options});
+ if(!response.ok)throw Error("DreamLo no disponible");
  return response.json();
 }
-function drawRanking(entries){
- const list=$("rank-list");
- list.replaceChildren();
- for(const entry of entries){
-  const row=document.createElement("li"),item=document.createElement("span");
-  const alias=document.createElement("span"),points=document.createElement("b");
-  alias.textContent=entry.name;points.textContent=format(entry.score);
-  item.className="rank-entry";item.append(alias,points);row.append(item);list.append(row);
- }
- list.hidden=!entries.length;
+async function fetchBest(){
+ const {entries}=await rankingRequest();
+ if(!Array.isArray(entries))throw Error("Respuesta no válida");
+ return entries.filter(e=>e&&validName(e.name)&&Number.isSafeInteger(e.score)&&e.score>0&&e.score<=99999)
+  .reduce((best,e)=>!best||e.score>best.score?e:best,null);
 }
-async function showRanking(){
- state="ranking";showScreen("ranking");$("rank-back").focus();
- const request=++rankRequest,note=$("rank-note");
- const current=Math.max(highScore,readHighScore());
- const local=current?[{name:namedRecord?.score===current&&validName(namedRecord.name)?namedRecord.name:"Sin apodo",score:current}]:[];
- drawRanking(local);
- note.textContent=local.length?"Tu récord en este navegador.":"Todavía no hay un récord en este navegador.";
+async function showRemoteBest(){
+ const request=++remoteRequest,info=$("remote-record-info"),output=$("remote-record-value");
+ output.hidden=true;
+ info.textContent=RANKING_API?"Consultando DreamLo…":"DreamLo no conectado";
  if(!RANKING_API)return;
- note.textContent="Cargando ranking online…";
  try{
-  const {entries}=await rankingRequest();
-  if(request!==rankRequest||state!=="ranking")return;
-  if(!Array.isArray(entries))throw Error("Respuesta no válida");
-  const top=entries.filter(e=>e&&typeof e.name==="string"&&validName(e.name)&&Number.isSafeInteger(e.score)&&e.score>0&&e.score<=99999).sort((a,b)=>b.score-a.score).slice(0,10);
-  drawRanking(top);note.textContent=top.length?"Mejores 10 puntajes online.":"Todavía no hay puntajes publicados.";
+  const best=await fetchBest();
+  if(request!==remoteRequest||state!=="cover")return;
+  info.textContent=best?best.name:"Todavía no hay récord";
+  if(best){drawFlipper("high-score",best.score);output.hidden=false;}
  }catch(_){
-  if(request===rankRequest&&state==="ranking")note.textContent="Ranking online no disponible. Tu récord local se conserva.";
+  if(request===remoteRequest&&state==="cover")info.textContent="DreamLo no disponible";
  }
 }
-function readHighScore(){
+async function checkRemoteRecord(points){
+ if(!RANKING_API||points<=0)return;
+ const prompt=recordPrompt;
  try{
-  const value=Number(localStorage.getItem(highScoreKey));
-  if(Number.isSafeInteger(value)&&value>=0&&value<=99999)return value;
+  const best=await fetchBest();
+  if(prompt!==recordPrompt||points<=(best?.score??0))return;
+  $("record-notice").hidden=false;
+  setRecordPrompt(points);
  }catch(_){}
- return 0;
-}
-let highScore=readHighScore();
-function recordScore(){
- highScore=Math.max(highScore,readHighScore());
- if(score<=highScore)return false;
- highScore=score;
- try{localStorage.setItem(highScoreKey,String(highScore));}catch(_){}
- return true;
 }
 let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
@@ -602,7 +570,7 @@ function showScreen(which){
  document.querySelector("main").classList.toggle("in-menu",!inGame);
  document.documentElement.classList.toggle("touch-play",inGame);
  $("court").hidden=$("stats").hidden=!inGame;
- $("cover").hidden=which!=="cover";$("levels").hidden=which!=="levels";$("ranking").hidden=which!=="ranking";
+ $("cover").hidden=which!=="cover";$("levels").hidden=which!=="levels";
  setRecordPrompt(null);
  $("result").hidden=true;$("pause").hidden=!inGame;
  if(inGame)sizeCourt();
@@ -623,9 +591,8 @@ function start(index=0,carry=false){
  canvas.focus({preventScroll:true});
 }
 function showCover(focus=true){
- highScore=Math.max(highScore,readHighScore());
- drawFlipper("high-score",highScore);
  stopRoundJingle();resetPowers();splash=null;extraSplashes.length=0;state="cover";keys.clear();clearTouch();showScreen("cover");
+ void showRemoteBest();
  if(focus)$("play").focus({preventScroll:true});
 }
 function showLevels({focusReset=false,resetDone=false}={}){
@@ -656,8 +623,7 @@ function confirmLevelReset(){
  showLevels({resetDone:true});
 }
 function menuOptions(){
- if(state==="cover")return [$("play"),$("level-menu"),$("rank-menu")];
- if(state==="ranking")return [$("rank-back")];
+ if(state==="cover")return [$("play"),$("level-menu")];
  if(state==="levels")return [...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back"),...($("level-reset").disabled?[]:[$("level-reset")])];
  if(state==="reset-confirm")return [$("level-reset-cancel"),$("level-reset-confirm")];
  return null;
@@ -705,7 +671,8 @@ function end(won){
  }
  panel(won?(advances?"¡Nivel "+(level+1)+" completado!":"YOU WIN THE GAME"):"GAME OVER",
        advances?"Próximo: "+LEVELS[level+1].name+" · Puntaje: "+format(score):won?"Completaste los "+LEVELS.length+" niveles":"",
-       advances?"Siguiente nivel":"Jugar de nuevo",!advances&&recordScore(),advances?null:score);
+       advances?"Siguiente nivel":"Jugar de nuevo",false,advances?null:score);
+ if(!advances)void checkRemoteRecord(score);
  if(won)effect("win");
 }
 function togglePause(){
@@ -1080,8 +1047,6 @@ function tick(now){
 }
 $("play").addEventListener("click",()=>start());
 $("level-menu").addEventListener("click",showLevels);
-$("rank-menu").addEventListener("click",showRanking);
-$("rank-back").addEventListener("click",()=>showCover());
 $("record-name").addEventListener("input",()=> $("record-name").setCustomValidity(""));
 $("record-form").addEventListener("submit",async event=>{
  event.preventDefault();
@@ -1093,11 +1058,7 @@ $("record-form").addEventListener("submit",async event=>{
   input.reportValidity();return;
  }
  const payload={name,score},prompt=recordPrompt;
- namedRecord=payload;
- try{localStorage.setItem(recordNameKey,JSON.stringify(payload));}catch(_){}
  button.disabled=true;input.disabled=true;
- status.textContent="Apodo guardado en este navegador.";
- if(!RANKING_API){$(state==="win"&&level===LEVELS.length-1?"home":"again").focus();return;}
  status.textContent="Publicando…";
  try{
   const result=await rankingRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
@@ -1105,15 +1066,9 @@ $("record-form").addEventListener("submit",async event=>{
   if(prompt===recordPrompt)status.textContent="Récord publicado en el ranking.";
  }catch(_){
   if(prompt===recordPrompt){
-   status.textContent="No se pudo publicar. Tu récord local está guardado.";
+   status.textContent="No se pudo publicar en DreamLo. Podés reintentar.";
    button.disabled=false;input.disabled=false;
   }
- }
-});
-addEventListener("storage",e=>{
- if(e.key===highScoreKey||e.key===null){
-  highScore=readHighScore();
-  if(state==="cover")drawFlipper("high-score",highScore);
  }
 });
 $("level-back").addEventListener("click",()=>showCover());
