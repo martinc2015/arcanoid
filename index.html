@@ -37,6 +37,19 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .result-score{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:10px 0 14px;color:#f6f2ff;font:750 .88rem system-ui,sans-serif}
 #result .panel #record-notice{display:grid;justify-items:center;gap:3px;margin:0 auto 12px;padding:5px 7px;border:1px solid #5cbca9;border-radius:8px;background:#0c292bd9;color:var(--mint);font-weight:800}
 #record-notice strong{font-weight:900;line-height:1;text-shadow:0 0 12px #62ffd66b}
+#ranking .panel{grid-column:1/-1;width:min(100%,440px);min-width:0}
+.rank-list{margin:10px 0 14px;padding-left:28px;max-height:36svh;overflow:auto;text-align:left}
+.rank-list li{padding:5px 0;color:var(--mint)}
+.rank-entry{display:flex;justify-content:space-between;gap:10px;font:700 .94rem ui-monospace,monospace}
+.rank-entry span{overflow-wrap:anywhere}
+.record-form{display:grid;gap:6px;text-align:left;margin:0 0 12px}
+.record-form label{font-weight:750}
+.record-row{display:flex;flex-wrap:wrap;gap:6px}
+.record-row input{flex:1 1 120px;min-width:0;min-height:39px;font:inherit;color:#f6f2ff;background:#101328;border:1px solid #716ba1;border-radius:7px;padding:6px 9px;user-select:text;-webkit-user-select:text}
+.record-form small{color:#c7c5e3}
+#result:has(.record-form:not([hidden])){position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#result:has(.record-form:not([hidden])) .panel{flex:0 0 auto;margin:auto}
+html.touch-play:has(#result:not([hidden]) .record-form:not([hidden])),html.touch-play:has(#result:not([hidden]) .record-form:not([hidden])) body{touch-action:pan-y}
 .mobile-tip{display:none}
 .level-list{display:grid;gap:7px;margin:12px 0;max-height:min(52svh,430px);overflow-y:auto;overscroll-behavior:contain;padding:4px}
 #levels .panel{width:min(100%,440px)}
@@ -150,6 +163,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
   <div class="menu-buttons">
     <button id="play" class="play" type="button">JUGAR</button>
     <button id="level-menu" type="button">NIVELES</button>
+    <button id="rank-menu" type="button">RANKING</button>
   </div>
   <p class="menu-tip"><span class="desktop-tip">← → o A/D para moverte · Lanzar o disparar: Espacio, Enter, 0 o punto · Mando: A, ☰ pausa</span><span class="mobile-tip">Mantené un lado para moverte o arrastrá para guiar la barra · Tocá para lanzar o disparar</span></p>
   <div class="menu-record">
@@ -160,6 +174,15 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
     </output>
 
 
+  </div>
+</section>
+<section id="ranking" class="menu-screen" hidden aria-labelledby="rank-title">
+  <div class="panel">
+    <p class="eyebrow">◆ ARCANOID ◆</p>
+    <h2 id="rank-title">RANKING</h2>
+    <p id="rank-note" role="status"></p>
+    <ol class="rank-list" id="rank-list" hidden></ol>
+    <button id="rank-back" type="button">Volver</button>
   </div>
 </section>
 <section id="levels" class="menu-screen" hidden aria-labelledby="levels-title">
@@ -196,6 +219,14 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
         </output>
       </div>
       <p id="record-notice" hidden><span>¡Felicitaciones!</span><strong lang="en">NEW HIGH SCORE</strong></p>
+      <form class="record-form" id="record-form" hidden>
+        <label for="record-name">¿Con qué nombre guardás el récord?</label>
+        <div class="record-row">
+          <input id="record-name" type="text" maxlength="16" required autocomplete="off" placeholder="Tu apodo">
+          <button id="record-save" type="submit">Guardar</button>
+        </div>
+        <small id="record-status" role="status"></small>
+      </form>
       <button id="again" class="play" type="button"></button>
       <button id="home" type="button">Volver al menú</button>
     </div>
@@ -288,6 +319,59 @@ const LEVELS=[
 const progressKey="arcanoid-level-unlocked-v1";
 const soundKey="arcanoid-sound-v1";
 const highScoreKey="arcanoid-high-score-v1";
+const recordNameKey="arcanoid-record-name-v1";
+// The private DreamLo code belongs only in the server proxy, never in Pages.
+const RANKING_API="";
+const cleanName=value=>String(value??"").trim().replace(/\s+/g," ");
+const validName=value=>typeof value==="string"&&/^[\p{L}\p{N} _.-]{1,16}$/u.test(value);
+let namedRecord=null;
+try{namedRecord=JSON.parse(localStorage.getItem(recordNameKey));}catch(_){}
+let recordPrompt=0, rankRequest=0;
+function setRecordPrompt(points){
+ recordPrompt++;
+ $("record-form").hidden=!points;
+ $("record-name").value=validName(namedRecord?.name)?namedRecord.name:"";
+ $("record-name").disabled=false;
+ $("record-name").setCustomValidity("");
+ $("record-save").disabled=false;
+ $("record-save").textContent=RANKING_API?"Publicar":"Guardar";
+ $("record-status").textContent=RANKING_API?"Tu apodo y puntaje serán visibles en el ranking público.":"Se guarda solo en este navegador.";
+}
+async function rankingRequest(options){
+ const response=await fetch(RANKING_API,{credentials:"omit",signal:AbortSignal.timeout(6000),...options});
+ if(!response.ok)throw Error("Ranking no disponible");
+ return response.json();
+}
+function drawRanking(entries){
+ const list=$("rank-list");
+ list.replaceChildren();
+ for(const entry of entries){
+  const row=document.createElement("li"),item=document.createElement("span");
+  const alias=document.createElement("span"),points=document.createElement("b");
+  alias.textContent=entry.name;points.textContent=format(entry.score);
+  item.className="rank-entry";item.append(alias,points);row.append(item);list.append(row);
+ }
+ list.hidden=!entries.length;
+}
+async function showRanking(){
+ state="ranking";showScreen("ranking");$("rank-back").focus();
+ const request=++rankRequest,note=$("rank-note");
+ const current=Math.max(highScore,readHighScore());
+ const local=current?[{name:namedRecord?.score===current&&validName(namedRecord.name)?namedRecord.name:"Sin apodo",score:current}]:[];
+ drawRanking(local);
+ note.textContent=local.length?"Tu récord en este navegador.":"Todavía no hay un récord en este navegador.";
+ if(!RANKING_API)return;
+ note.textContent="Cargando ranking online…";
+ try{
+  const {entries}=await rankingRequest();
+  if(request!==rankRequest||state!=="ranking")return;
+  if(!Array.isArray(entries))throw Error("Respuesta no válida");
+  const top=entries.filter(e=>e&&typeof e.name==="string"&&validName(e.name)&&Number.isSafeInteger(e.score)&&e.score>0&&e.score<=99999).sort((a,b)=>b.score-a.score).slice(0,10);
+  drawRanking(top);note.textContent=top.length?"Mejores 10 puntajes online.":"Todavía no hay puntajes publicados.";
+ }catch(_){
+  if(request===rankRequest&&state==="ranking")note.textContent="Ranking online no disponible. Tu récord local se conserva.";
+ }
+}
 function readHighScore(){
  try{
   const value=Number(localStorage.getItem(highScoreKey));
@@ -518,7 +602,8 @@ function showScreen(which){
  document.querySelector("main").classList.toggle("in-menu",!inGame);
  document.documentElement.classList.toggle("touch-play",inGame);
  $("court").hidden=$("stats").hidden=!inGame;
- $("cover").hidden=which!=="cover";$("levels").hidden=which!=="levels";
+ $("cover").hidden=which!=="cover";$("levels").hidden=which!=="levels";$("ranking").hidden=which!=="ranking";
+ setRecordPrompt(null);
  $("result").hidden=true;$("pause").hidden=!inGame;
  if(inGame)sizeCourt();
 }
@@ -571,7 +656,8 @@ function confirmLevelReset(){
  showLevels({resetDone:true});
 }
 function menuOptions(){
- if(state==="cover")return [$("play"),$("level-menu")];
+ if(state==="cover")return [$("play"),$("level-menu"),$("rank-menu")];
+ if(state==="ranking")return [$("rank-back")];
  if(state==="levels")return [...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back"),...($("level-reset").disabled?[]:[$("level-reset")])];
  if(state==="reset-confirm")return [$("level-reset-cancel"),$("level-reset-confirm")];
  return null;
@@ -606,6 +692,7 @@ function panel(title,detail,button,newRecord=false,finalScore=null){
  $("result-score-row").hidden=finalScore===null;
  if(finalScore!==null)drawFlipper("result-score",finalScore);
  $("record-notice").hidden=!newRecord;
+ setRecordPrompt(newRecord?finalScore:null);
  $("again").hidden=victory;
  $("result").hidden=false;$(victory?"home":"again").focus({preventScroll:true});
 }
@@ -993,6 +1080,36 @@ function tick(now){
 }
 $("play").addEventListener("click",()=>start());
 $("level-menu").addEventListener("click",showLevels);
+$("rank-menu").addEventListener("click",showRanking);
+$("rank-back").addEventListener("click",()=>showCover());
+$("record-name").addEventListener("input",()=> $("record-name").setCustomValidity(""));
+$("record-form").addEventListener("submit",async event=>{
+ event.preventDefault();
+ const form=$("record-form"),input=$("record-name"),button=$("record-save"),status=$("record-status");
+ if(form.hidden||button.disabled||(state!=="win"&&state!=="lost"))return;
+ const name=cleanName(input.value);
+ if(!validName(name)){
+  input.setCustomValidity("Usá hasta 16 letras, números, espacios, puntos, guiones o guiones bajos.");
+  input.reportValidity();return;
+ }
+ const payload={name,score},prompt=recordPrompt;
+ namedRecord=payload;
+ try{localStorage.setItem(recordNameKey,JSON.stringify(payload));}catch(_){}
+ button.disabled=true;input.disabled=true;
+ status.textContent="Apodo guardado en este navegador.";
+ if(!RANKING_API){$(state==="win"&&level===LEVELS.length-1?"home":"again").focus();return;}
+ status.textContent="Publicando…";
+ try{
+  const result=await rankingRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  if(!result.ok)throw Error("No publicado");
+  if(prompt===recordPrompt)status.textContent="Récord publicado en el ranking.";
+ }catch(_){
+  if(prompt===recordPrompt){
+   status.textContent="No se pudo publicar. Tu récord local está guardado.";
+   button.disabled=false;input.disabled=false;
+  }
+ }
+});
 addEventListener("storage",e=>{
  if(e.key===highScoreKey||e.key===null){
   highScore=readHighScore();
