@@ -44,9 +44,13 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .record-row{display:flex;flex-wrap:wrap;gap:6px}
 .record-row input{flex:1 1 120px;min-width:0;min-height:39px;font:inherit;color:#f6f2ff;background:#101328;border:1px solid #716ba1;border-radius:7px;padding:6px 9px;user-select:text;-webkit-user-select:text}
 .record-form small{color:#c7c5e3}
-#result:has(.record-form:not([hidden])){position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
-#result:has(.record-form:not([hidden])) .panel{flex:0 0 auto;margin:auto}
-html.touch-play:has(#result:not([hidden]) .record-form:not([hidden])),html.touch-play:has(#result:not([hidden]) .record-form:not([hidden])) body{touch-action:pan-y}
+#record-loading{display:flex;justify-content:center;align-items:center;gap:8px;color:var(--mint);font-weight:750;margin:8px 0 12px}
+.record-spinner{display:inline-block;width:16px;height:16px;flex:none;border:2px solid #5cbca95c;border-top-color:var(--mint);border-radius:50%;animation:record-spin .75s linear infinite}
+@keyframes record-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.record-spinner{animation-duration:2s}}
+#result:has(:is(.record-form,#record-retry,#record-loading):not([hidden])){position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#result:has(:is(.record-form,#record-retry,#record-loading):not([hidden])) .panel{flex:0 0 auto;margin:auto}
+html.touch-play:has(#result:not([hidden]) :is(.record-form,#record-retry,#record-loading):not([hidden])),html.touch-play:has(#result:not([hidden]) :is(.record-form,#record-retry,#record-loading):not([hidden])) body{touch-action:pan-y}
 .mobile-tip{display:none}
 .level-list{display:grid;gap:7px;margin:12px 0;max-height:min(52svh,430px);overflow-y:auto;overscroll-behavior:contain;padding:4px}
 #levels .panel{width:min(100%,440px)}
@@ -215,6 +219,8 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
         </div>
         <small id="record-status" role="status"></small>
       </form>
+      <div id="record-loading" role="status" hidden><span class="record-spinner" aria-hidden="true"></span><span id="record-loading-text"></span></div>
+      <button id="record-retry" type="button" hidden>Reintentar</button>
       <button id="again" class="play" type="button"></button>
       <button id="home" type="button">Volver al menú</button>
     </div>
@@ -311,9 +317,18 @@ const RANKING_API="https://nkmartin.pythonanywhere.com/arcanoid-score";
 const HIGH_SCORE_URL="https://raw.githubusercontent.com/martinc2015/arcanoid/high-score/high-score.json";
 const cleanName=value=>String(value??"").trim().replace(/\s+/g," ");
 const validName=value=>typeof value==="string"&&/^[\p{L}\p{N} _.-]{1,16}$/u.test(value);
-let recordPrompt=0, remoteRequest=0;
+let recordPrompt=0, remoteRequest=0, pendingRecordCheck=null;
+function setRecordLoading(label=""){
+ $("record-loading").hidden=!label;
+ $("record-loading-text").textContent=label;
+}
 function setRecordPrompt(points){
+ setRecordLoading();
  recordPrompt++;
+ pendingRecordCheck=null;
+ $("record-retry").hidden=true;
+ $("record-retry").disabled=false;
+ $("record-retry").textContent="Reintentar";
  $("record-form").hidden=!points;
  $("record-name").value="";
  $("record-name").disabled=false;
@@ -348,11 +363,24 @@ async function showRemoteBest(){
  }
 }
 async function showFinalResult(won,points){
- const prompt=++recordPrompt;
+ let prompt=++recordPrompt;
  let newRecord=false;
  // Decide which result to show before opening the panel. Never flash GAME OVER first.
  if(RANKING_API&&points>0){
-  try{const best=await fetchBest();newRecord=points>(best?.score??0);}catch(_){}
+  const loadingTimer=setTimeout(()=>{
+   if(prompt!==recordPrompt||!$("result").hidden)return;
+   panel("CONSULTANDO RÉCORD","","Jugar de nuevo",false,points,false,true);
+   prompt=recordPrompt;
+  },220);
+  try{
+   const best=await fetchBest();newRecord=points>(best?.score??0);
+  }catch(_){
+   if(prompt!==recordPrompt)return;
+   panel("RÉCORD SIN VERIFICAR","No se pudo consultar el récord online. Tu puntaje sigue acá.",
+         "Jugar de nuevo",false,points,true);
+   pendingRecordCheck={won,points};
+   return;
+  }finally{clearTimeout(loadingTimer);}
  }
  if(prompt!==recordPrompt)return;
  panel(newRecord?"NEW HIGH SCORE":won?"YOU WIN THE GAME":"GAME OVER",
@@ -636,15 +664,15 @@ function launch(){
  if(state!=="ready")return;
  state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-LEVELS[level].speed;effect("launch");
 }
-function panel(title,detail,button,newRecord=false,finalScore=null){
+function panel(title,detail,button,newRecord=false,finalScore=null,retryRecord=false,checkingRecord=false){
  const heading=$("result-title");
  const victory=state==="win"&&level===LEVELS.length-1;
- heading.classList.toggle("victory-title",victory&&!newRecord);
+ heading.classList.toggle("victory-title",victory&&!newRecord&&!retryRecord&&!checkingRecord);
  heading.classList.toggle("record-title",newRecord);
  heading.textContent=title;
  heading.removeAttribute("lang");
  if(newRecord)heading.lang="en";
- if(victory&&!newRecord){
+ if(victory&&!newRecord&&!retryRecord&&!checkingRecord){
   heading.lang="en";
   const colors=LEVELS[0].colors;
   let index=0;
@@ -665,8 +693,10 @@ function panel(title,detail,button,newRecord=false,finalScore=null){
  if(finalScore!==null)drawFlipper("result-score",finalScore);
  $("record-notice").hidden=!newRecord;
  setRecordPrompt(newRecord?finalScore:null);
- $("again").hidden=victory;
- $("result").hidden=false;$(victory?"home":"again").focus({preventScroll:true});
+ $("again").hidden=victory||checkingRecord;
+ $("record-retry").hidden=!retryRecord;
+ if(checkingRecord)setRecordLoading("Consultando récord…");
+ $("result").hidden=false;$(retryRecord?"record-retry":(victory||checkingRecord)?"home":"again").focus({preventScroll:true});
 }
 function end(won){
  state=won?"win":"lost";extraSplashes.length=0;resetPowers();keys.clear();clearTouch();$("pause").hidden=true;
@@ -1033,7 +1063,7 @@ function pollPad(){
  if(aPressed||bPressed||startPressed||menuDirection)document.documentElement.classList.add("pad-focus");
  if(startPressed&&["ready","playing","sinking","paused"].includes(state)){togglePause();return;}
  if(aPressed&&(state==="ready"||state==="playing")){action();return;}
- const options=menuOptions()??(!$("result").hidden&&["paused","win","lost"].includes(state)?[$("again"),$("home")].filter(b=>!b.hidden):null);
+ const options=menuOptions()??(!$("result").hidden&&["paused","win","lost"].includes(state)?[$("record-retry"),$("again"),$("home")].filter(b=>!b.hidden&&!b.disabled):null);
  if(!options)return;
  if(bPressed&&state!=="cover"){
   if(state==="paused")togglePause();else if(state==="reset-confirm")cancelLevelReset();else showCover();
@@ -1052,6 +1082,13 @@ function tick(now){
 }
 $("play").addEventListener("click",()=>start());
 $("level-menu").addEventListener("click",showLevels);
+$("record-retry").addEventListener("click",()=>{
+ if(!pendingRecordCheck||$("result").hidden||$("record-retry").disabled)return;
+ const {won,points}=pendingRecordCheck;
+ $("record-retry").disabled=true;
+ setRecordLoading("Consultando récord…");
+ void showFinalResult(won,points);
+});
 $("record-name").addEventListener("input",()=> $("record-name").setCustomValidity(""));
 $("record-form").addEventListener("submit",async event=>{
  event.preventDefault();
@@ -1064,13 +1101,19 @@ $("record-form").addEventListener("submit",async event=>{
  }
  const payload={name,score},prompt=recordPrompt;
  button.disabled=true;input.disabled=true;
- status.textContent="Publicando…";
+ status.textContent="";
+ setRecordLoading("Guardando…");
  try{
   const result=await rankingRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   if(!result.ok)throw Error("No publicado");
-  if(prompt===recordPrompt)showCover();
+  if(prompt!==recordPrompt)return;
+  setRecordLoading();
+  const saved=result.updated||(result.record?.name===name&&result.record?.score===score);
+  status.textContent=saved?"Guardado OK":"Ya hay un récord igual o más alto.";
+  setTimeout(()=>{if(prompt===recordPrompt)showCover();},900);
  }catch(_){
   if(prompt===recordPrompt){
+   setRecordLoading();
    status.textContent="No se pudo publicar el récord. Podés reintentar.";
    button.disabled=false;input.disabled=false;
   }
