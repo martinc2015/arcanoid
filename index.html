@@ -1068,11 +1068,7 @@ $("record-form").addEventListener("submit",async event=>{
  try{
   const result=await rankingRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   if(!result.ok)throw Error("No publicado");
-  if(!result.updated){
-   if(prompt===recordPrompt){$("record-notice").hidden=true;status.textContent="Ya hay un récord igual o más alto.";}
-   return;
-  }
-  if(prompt===recordPrompt)status.textContent="Récord publicado en el ranking.";
+  if(prompt===recordPrompt)showCover();
  }catch(_){
   if(prompt===recordPrompt){
    status.textContent="No se pudo publicar el récord. Podés reintentar.";
