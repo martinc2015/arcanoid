@@ -53,7 +53,12 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
  .mobile-tip{display:inline}.desktop-tip{display:none}
  main,main *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  .touch-play main{min-height:100svh;grid-template-rows:1fr auto auto 1fr auto}
+ .touch-play main{grid-template-columns:minmax(0,1fr)}
  .touch-play header{grid-row:2}
+ .touch-play .stats{max-width:100%;min-width:0}
+ .touch-play .stats .flipper{flex:none}
+ .touch-play .reserves{min-width:0;flex-wrap:wrap}
+ .touch-play .reserve{flex:none}
  .touch-play .court{grid-row:3}
  .touch-play #build{grid-row:5;pointer-events:none}
 }
@@ -752,6 +757,28 @@ function sweepsBrickCorner(ox,oy,bx,by,brick,rx){
  }
  return hit;
 }
+function paddleContactX(ox,oy,bx,by,width,rx){
+ const right=x+width;
+ if(by<PY-R||oy>PY||by<=oy||Math.max(ox,bx)+rx<x||Math.min(ox,bx)-rx>right)return null;
+ const dx=bx-ox,dy=by-oy,until=Math.min(1,(PY-oy)/dy);
+ // The flat face contacts at the top of the ball's downward sweep.
+ const face=(PY-R-oy)/dy,faceX=ox+dx*face;
+ let first=face>=0&&face<=until&&faceX>=x&&faceX<=right?face:Infinity;
+ // A moving paddle may already overlap the ball at the start of this step.
+ const ex=(ox-clamp(ox,x,right))/rx,ey=(oy-PY)/R;
+ if(ex*ex+ey*ey<=1)return ox;
+ // At either rounded corner, test the actual ellipse in radius units.
+ const sx=dx/rx,sy=dy/R,travel=sx*sx+sy*sy;
+ for(const edge of [x,right]){
+  const cx=(edge-ox)/rx,cy=(PY-oy)/R;
+  const projection=(cx*sx+cy*sy)/travel;
+  const room=1-(cx-projection*sx)**2-(cy-projection*sy)**2;
+  if(room<0)continue;
+  const t=projection-Math.sqrt(room/travel);
+  if(t>=0&&t<=until&&t<first)first=t;
+ }
+ return first===Infinity?null:ox+dx*first;
+}
 function stepBall(body,dt){
  const width=paddleWidth(), rx=R*horizontalUnit;
  if(body.grab){
@@ -760,11 +787,22 @@ function stepBall(body,dt){
   releaseBall(body);
  }
  const ox=body.x,oy=body.y;
- body.x+=body.vx*dt;body.y+=body.vy*dt;
+ const rawX=ox+body.vx*dt;
+ body.x=rawX;body.y+=body.vy*dt;
  if(body.x<rx){body.x=rx;body.vx=Math.abs(body.vx);effect("wall")}
  if(body.x>W-rx){body.x=W-rx;body.vx=-Math.abs(body.vx);effect("wall")}
  if(body.y<R){body.y=R;body.vy=Math.abs(body.vy);effect("wall")}
- if(body.vy>0&&oy+R<=PY+1&&body.y+R>=PY&&body.x+rx>=x&&body.x-rx<=x+width){
+ let contact=null;
+ if(body.vy>0&&body.y>=PY-R&&oy<=PY){
+  if(rawX===body.x)contact=paddleContactX(ox,oy,body.x,body.y,width,rx);
+  else {
+   // The wall clamps horizontal motion for the rest of this step.
+   const wallTime=clamp((body.x-ox)/(rawX-ox),0,1),wallY=oy+(body.y-oy)*wallTime;
+   contact=paddleContactX(ox,oy,body.x,wallY,width,rx)??paddleContactX(body.x,wallY,body.x,body.y,width,rx);
+  }
+ }
+ if(contact!==null){
+  body.x=contact;
   const angle=clamp((body.x-x-width/2)/(width/2),-1,1)*1.05;
   const speed=Math.min(LEVELS[level].cap,Math.max(410*slowFactor,Math.hypot(body.vx,body.vy)));
   body.vx=speed*Math.sin(angle);
@@ -802,7 +840,7 @@ function stepBall(body,dt){
   body.vx*=factor;body.vy*=factor;
   break;
  }
- return !(body.vy>0&&body.y>=PY-R+2);
+ return !(body.vy>0&&body.y>=PY);
 }
 function step(dt){
  if(state==="playing"||state==="sinking"){
