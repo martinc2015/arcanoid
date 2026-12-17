@@ -38,6 +38,7 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 #result-title.record-title{color:var(--mint);font-weight:950;text-shadow:0 0 12px #62ffd66b}
 #result .panel #record-notice{margin:0 0 10px;color:var(--mint);font-weight:800}
 .remote-record-info{color:#c7c5e3;font-size:.78rem;overflow-wrap:anywhere;min-width:0}
+.remote-record-info.is-record-holder{color:var(--mint);font-weight:800}
 .menu-record{flex-wrap:wrap}
 .record-form{display:grid;gap:6px;text-align:left;margin:0 0 12px}
 .record-form label{font-weight:750}
@@ -355,10 +356,12 @@ async function showRemoteBest(){
  const request=++remoteRequest,info=$("remote-record-info"),output=$("remote-record-value");
  output.hidden=true;
  info.textContent="Consultando récord…";
+ info.classList.remove("is-record-holder");
  try{
   const best=await fetchBest();
   if(request!==remoteRequest||state!=="cover")return;
   info.textContent=best?best.name:"Todavía no hay récord";
+  info.classList.toggle("is-record-holder",Boolean(best));
   if(best){drawFlipper("high-score",best.score);output.hidden=false;}
  }catch(_){
   if(request===remoteRequest&&state==="cover")info.textContent="Récord online no disponible";
