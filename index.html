@@ -731,6 +731,11 @@ function stepBall(body,dt){
  }
  for(const brick of bricks){
   if(!brick.live||body.x+rx<brick.x||body.x-rx>brick.x+BW||body.y+R<brick.y||body.y-R>brick.y+BH)continue;
+  // The desktop ball is narrower in court units; use its rendered X and Y radii.
+  // The bounds check above is broad phase. Reject empty space in its four corners.
+  const gapX=(body.x-clamp(body.x,brick.x,brick.x+BW))/rx;
+  const gapY=(body.y-clamp(body.y,brick.y,brick.y+BH))/R;
+  if(gapX*gapX+gapY*gapY>1)continue;
   const fromSide=(ox+rx<=brick.x&&body.vx>0)||(ox-rx>=brick.x+BW&&body.vx<0);
   if(brick.hp>1){
    if(fromSide)body.x=body.vx>0?brick.x-rx-.05:brick.x+BW+rx+.05;
