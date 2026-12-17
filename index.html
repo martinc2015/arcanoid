@@ -100,7 +100,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  .touch-play header,.touch-play footer{width:min(100%,540px)}
  .touch-play .court{width:min(100%,480px,calc((100svh - 95px) * 6 / 7))}
 }
-@media(pointer:coarse) and (orientation:landscape) and (max-height:330px){
+@media(pointer:coarse) and (orientation:landscape) and (max-height:380px){
  /* A short court can be smaller than the pause/result dialog. */
  #result{position:fixed;z-index:10;display:flex;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
  #result .panel{flex:0 0 auto;margin:auto}
@@ -1134,7 +1134,34 @@ $("level-back").addEventListener("click",()=>showCover());
 $("level-reset").addEventListener("click",openLevelReset);
 $("level-reset-cancel").addEventListener("click",cancelLevelReset);
 $("level-reset-confirm").addEventListener("click",confirmLevelReset);
-$("pause").addEventListener("click",togglePause);
+const TOUCH_DRAG_PX=12;
+const pauseButton=$("pause");
+let pauseTouch=null;
+pauseButton.addEventListener("pointerdown",e=>{
+ if(e.pointerType==="touch"&&e.button===0&&!pauseTouch){
+  pauseTouch={id:e.pointerId,x:e.clientX,y:e.clientY};
+ }
+});
+function clearPauseTouch(e){
+ if(pauseTouch?.id===e.pointerId)pauseTouch=null;
+}
+pauseButton.addEventListener("pointermove",e=>{
+ if(pauseTouch?.id===e.pointerId&&Math.hypot(e.clientX-pauseTouch.x,e.clientY-pauseTouch.y)>=TOUCH_DRAG_PX)clearPauseTouch(e);
+});
+for(const event of ["pointercancel","lostpointercapture"])pauseButton.addEventListener(event,clearPauseTouch);
+pauseButton.addEventListener("pointerup",e=>{
+ if(pauseTouch?.id!==e.pointerId)return;
+ const {x,y}=pauseTouch;
+ clearPauseTouch(e);
+ // Chrome can skip the synthetic click just after a drag on the court.
+ if(Math.hypot(e.clientX-x,e.clientY-y)<TOUCH_DRAG_PX&&
+    pauseButton.contains(document.elementFromPoint(e.clientX,e.clientY)))togglePause();
+});
+pauseButton.addEventListener("click",e=>{
+ // Touch is handled on release; keep native mouse and keyboard activation.
+ if(e.pointerType!=="touch"&&!e.sourceCapabilities?.firesTouchEvents)togglePause();
+});
+addEventListener("blur",()=>{pauseTouch=null;});
 $("again").addEventListener("click",()=>state==="paused"?togglePause():state==="win"&&level<LEVELS.length-1?start(level+1,true):start(level));
 $("home").addEventListener("click",()=>showCover());
 function syncSoundButton(){
@@ -1168,7 +1195,6 @@ document.querySelector("main").addEventListener("contextmenu",e=>{
  if(e.pointerType==="touch"||(!e.pointerType&&matchMedia("(pointer:coarse)").matches))e.preventDefault();
 });
 const directionAt=x=>x<document.documentElement.clientWidth/2?-1:1;
-const TOUCH_DRAG_PX=12;
 function syncTouchControl(){
  const touch=activeTouches.values().next().value;
  touchDir=touch&&!touch.dragging?directionAt(touch.clientX):0;
