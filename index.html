@@ -306,8 +306,9 @@ const LEVELS=[
 ];
 const progressKey="arcanoid-level-unlocked-v1";
 const soundKey="arcanoid-sound-v1";
-// Configure only the server endpoint. The private DreamLo code never goes here.
+// Only the optional writer's public endpoint belongs here. No GitHub token.
 const RANKING_API="";
+const HIGH_SCORE_URL="https://raw.githubusercontent.com/martinc2015/arcanoid/high-score/high-score.json";
 const cleanName=value=>String(value??"").trim().replace(/\s+/g," ");
 const validName=value=>typeof value==="string"&&/^[\p{L}\p{N} _.-]{1,16}$/u.test(value);
 let recordPrompt=0, remoteRequest=0;
@@ -322,27 +323,28 @@ function setRecordPrompt(points){
 }
 async function rankingRequest(options){
  const response=await fetch(RANKING_API,{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(6000),...options});
- if(!response.ok)throw Error("DreamLo no disponible");
+ if(!response.ok)throw Error("Récord online no disponible");
  return response.json();
 }
 async function fetchBest(){
- const {entries}=await rankingRequest();
- if(!Array.isArray(entries))throw Error("Respuesta no válida");
- return entries.filter(e=>e&&validName(e.name)&&Number.isSafeInteger(e.score)&&e.score>0&&e.score<=99999)
-  .reduce((best,e)=>!best||e.score>best.score?e:best,null);
+ const response=await fetch(HIGH_SCORE_URL+"?v="+Date.now(),{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(6000)});
+ if(!response.ok)throw Error("No se pudo leer el récord");
+ const record=await response.json();
+ if(record?.score===0&&record.name==="")return null;
+ if(!validName(record?.name)||!Number.isSafeInteger(record.score)||record.score<=0||record.score>44140)throw Error("Récord no válido");
+ return record;
 }
 async function showRemoteBest(){
  const request=++remoteRequest,info=$("remote-record-info"),output=$("remote-record-value");
  output.hidden=true;
- info.textContent=RANKING_API?"Consultando DreamLo…":"DreamLo no conectado";
- if(!RANKING_API)return;
+ info.textContent="Consultando récord…";
  try{
   const best=await fetchBest();
   if(request!==remoteRequest||state!=="cover")return;
   info.textContent=best?best.name:"Todavía no hay récord";
   if(best){drawFlipper("high-score",best.score);output.hidden=false;}
  }catch(_){
-  if(request===remoteRequest&&state==="cover")info.textContent="DreamLo no disponible";
+  if(request===remoteRequest&&state==="cover")info.textContent="Récord online no disponible";
  }
 }
 async function checkRemoteRecord(points){
@@ -1063,10 +1065,14 @@ $("record-form").addEventListener("submit",async event=>{
  try{
   const result=await rankingRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   if(!result.ok)throw Error("No publicado");
+  if(!result.updated){
+   if(prompt===recordPrompt){$("record-notice").hidden=true;status.textContent="Ya hay un récord igual o más alto.";}
+   return;
+  }
   if(prompt===recordPrompt)status.textContent="Récord publicado en el ranking.";
  }catch(_){
   if(prompt===recordPrompt){
-   status.textContent="No se pudo publicar en DreamLo. Podés reintentar.";
+   status.textContent="No se pudo publicar el récord. Podés reintentar.";
    button.disabled=false;input.disabled=false;
   }
  }
