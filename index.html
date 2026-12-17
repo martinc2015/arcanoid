@@ -41,6 +41,7 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .menu-record{flex-wrap:wrap}
 .record-form{display:grid;gap:6px;text-align:left;margin:0 0 12px}
 .record-form label{font-weight:750}
+#record-save{justify-self:center;width:70%;margin-top:4px}
 .record-row{display:flex;flex-wrap:wrap;gap:6px}
 .record-row input{flex:1 1 120px;min-width:0;min-height:39px;font:inherit;color:#f6f2ff;background:#101328;border:1px solid #716ba1;border-radius:7px;padding:6px 9px;user-select:text;-webkit-user-select:text}
 .record-form small{color:#c7c5e3}
@@ -215,9 +216,9 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
         <label for="record-name">¿Con qué nombre guardás el récord?</label>
         <div class="record-row">
           <input id="record-name" type="text" maxlength="16" required autocomplete="off" placeholder="Tu apodo">
-          <button id="record-save" type="submit">OK</button>
         </div>
         <small id="record-status" role="status"></small>
+        <button id="record-save" class="play" type="submit">OK</button>
       </form>
       <div id="record-loading" role="status" hidden><span class="record-spinner" aria-hidden="true"></span><span id="record-loading-text"></span></div>
       <button id="record-retry" type="button" hidden>Reintentar</button>
@@ -257,6 +258,7 @@ const COLS=9,TOP=105,BW=46,BH=24,GAP=8;
 const LEFT=(W-(COLS*BW+(COLS-1)*GAP))/2;
 const BRICK_NOTES=[88,86,84,81,79,76,74,72,69];
 const RESERVES=5;
+const CAPSULE_POINTS={L:10,P:20,D:30,E:40,S:50,C:60,R:0};
 const CAPSULES={
  S:{color:"#ffad69"},C:{color:"#8cff83"},
  E:{color:"#9298ff"},D:{color:"#78eaff"},
@@ -346,7 +348,7 @@ async function fetchBest(){
  if(!response.ok)throw Error("No se pudo leer el récord");
  const record=await response.json();
  if(record?.score===0&&record.name==="")return null;
- if(!validName(record?.name)||!Number.isSafeInteger(record.score)||record.score<=0||record.score>44140)throw Error("Récord no válido");
+ if(!validName(record?.name)||!Number.isSafeInteger(record.score)||record.score<=0||record.score>48340)throw Error("Récord no válido");
  return record;
 }
 async function showRemoteBest(){
@@ -693,10 +695,10 @@ function panel(title,detail,button,newRecord=false,finalScore=null,retryRecord=f
  if(finalScore!==null)drawFlipper("result-score",finalScore);
  $("record-notice").hidden=!newRecord;
  setRecordPrompt(newRecord?finalScore:null);
- $("again").hidden=victory||checkingRecord;
+ $("again").hidden=victory||checkingRecord||newRecord;
  $("record-retry").hidden=!retryRecord;
  if(checkingRecord)setRecordLoading("Consultando récord…");
- $("result").hidden=false;$(retryRecord?"record-retry":(victory||checkingRecord)?"home":"again").focus({preventScroll:true});
+ $("result").hidden=false;$(retryRecord?"record-retry":newRecord?"record-name":(victory||checkingRecord)?"home":"again").focus({preventScroll:true});
 }
 function end(won){
  state=won?"win":"lost";extraSplashes.length=0;resetPowers();keys.clear();clearTouch();$("pause").hidden=true;
@@ -976,7 +978,11 @@ function step(dt){
   const oldY=capsule.y;
   capsule.y+=169*dt;
   if(oldY-CAP_H/2<=PY+PH&&capsule.y+CAP_H/2>=PY&&capsule.x+CAP_W/2>=x&&capsule.x-CAP_W/2<=x+paddleWidth()){
-   const kind=capsule.kind;capsule=null;equip(kind);
+   const kind=capsule.kind;capsule=null;
+   const bonus=CAPSULE_POINTS[kind];
+   score+=bonus;
+   equip(kind);
+   if(bonus&&kind!=="P")hud();
   }else if(capsule.y-CAP_H/2>H)capsule=null;
  }
 }
@@ -1063,7 +1069,7 @@ function pollPad(){
  if(aPressed||bPressed||startPressed||menuDirection)document.documentElement.classList.add("pad-focus");
  if(startPressed&&["ready","playing","sinking","paused"].includes(state)){togglePause();return;}
  if(aPressed&&(state==="ready"||state==="playing")){action();return;}
- const options=menuOptions()??(!$("result").hidden&&["paused","win","lost"].includes(state)?[$("record-retry"),$("again"),$("home")].filter(b=>!b.hidden&&!b.disabled):null);
+ const options=menuOptions()??(!$("result").hidden&&["paused","win","lost"].includes(state)?[$("record-retry"),...($("record-form").hidden?[]:[$("record-save")]),$("again"),$("home")].filter(b=>!b.hidden&&!b.disabled):null);
  if(!options)return;
  if(bPressed&&state!=="cover"){
   if(state==="paused")togglePause();else if(state==="reset-confirm")cancelLevelReset();else showCover();

@@ -36,7 +36,7 @@ jobs:
               print("No record to mirror.")
               raise SystemExit(0)
           if (not isinstance(name, str) or not re.fullmatch(r"[\w .-]{1,16}", name)
-              or type(number) is not int or not 0 < number <= 44140 or number % 10):
+              or type(number) is not int or not 0 < number <= 48340 or number % 10):
               raise SystemExit("Invalid score data; repository unchanged.")
 
           url = os.environ["GITHUB_API_URL"] + "/repos/" + os.environ["GITHUB_REPOSITORY"] + "/contents/high-score.json"
