@@ -225,7 +225,7 @@ desktopWide.addEventListener("change",sizeCourt);
 const COLORS=["#ff82c4","#ffad78","#f8df8b","#79ffd0","#70d8ff","#a69bff"];
 const COLS=9,TOP=105,BW=46,BH=24,GAP=8;
 const LEFT=(W-(COLS*BW+(COLS-1)*GAP))/2;
-const BRICK_NOTES=[88,86,84,81,79,76,74,72];
+const BRICK_NOTES=[88,86,84,81,79,76,74,72,69];
 const RESERVES=5;
 const CAPSULES={
  S:{color:"#ffad69"},C:{color:"#8cff83"},
@@ -253,8 +253,12 @@ const LEVELS=[
   layout:["2.......2","##.....##","###...###","####.####","22#####22",".##.2.##.","##..#..##","..#...#.."]},
  {name:"Corredor blindado",speed:474,cap:734,colors:["#95f0a3","#65ddbd","#f7dd86","#bafe8f","#6eead3","#e0fbac"],
   layout:["22#####22","2##.##..2","2.##.###2","2##.##..2","2.##.###2","2##.##..2",".##.#.##.","..#...#.."]},
- {name:"Escalera final",speed:490,cap:745,colors:["#ff88c4","#ffa87e","#f8de81","#88ffe0","#8ccaff","#bc9bff"],
-  layout:["22.....22","2##...##2",".2##.##2.","..2###2..","22.###.22","2#######2","###.2.###","..2#.#2.."]}
+ {name:"Escalera de neón",speed:490,cap:745,colors:["#ff88c4","#ffa87e","#f8de81","#88ffe0","#8ccaff","#bc9bff"],
+  layout:["22.....22","2##...##2",".2##.##2.","..2###2..","22.###.22","2#######2","###.2.###","..2#.#2.."]},
+ {name:"Serpiente cromada",speed:503,cap:757,colors:["#80f6e4","#67dffa","#a899ff","#f393d3","#ffbb9c","#f9e38d"],
+  layout:[".#######.","2##....22","###......","###.#####","2##.####2","......###","22....##2",".#######."]},
+ {name:"Fortaleza prisma",speed:518,cap:770,colors:["#f6c86c","#ff8b8c","#f6a6ed","#ab94ff","#83d2ff","#75f6ca","#f5f3aa"],
+  layout:["2.2...2.2","2#2...2#2","#########","2#22222#2","##2.#.2##","##2...2##","2##.#.##2","###.#.###","22.....22"]}
 ];
 const progressKey="arcanoid-level-unlocked-v1";
 const soundKey="arcanoid-sound-v1";
