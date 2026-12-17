@@ -35,8 +35,8 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .menu-record{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--mint)}
 .menu-record-label{font:850 .76rem ui-monospace,monospace;letter-spacing:.12em}
 .result-score{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:10px 0 14px;color:#f6f2ff;font:750 .88rem system-ui,sans-serif}
-#result .panel #record-notice{display:grid;justify-items:center;gap:3px;margin:0 auto 12px;padding:5px 7px;border:1px solid #5cbca9;border-radius:8px;background:#0c292bd9;color:var(--mint);font-weight:800}
-#record-notice strong{font-weight:900;line-height:1;text-shadow:0 0 12px #62ffd66b}
+#result-title.record-title{color:var(--mint);font-weight:950;text-shadow:0 0 12px #62ffd66b}
+#result .panel #record-notice{margin:0 0 10px;color:var(--mint);font-weight:800}
 .remote-record-info{color:#c7c5e3;font-size:.78rem;overflow-wrap:anywhere;min-width:0}
 .menu-record{flex-wrap:wrap}
 .record-form{display:grid;gap:6px;text-align:left;margin:0 0 12px}
@@ -83,7 +83,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:au
 .eyebrow{margin:0 0 8px;color:var(--mint);font:800 clamp(.64rem,2.4vw,.78rem) ui-monospace,monospace;letter-spacing:.19em}
 h1,h2{margin:0;line-height:1;text-wrap:balance}
 h1{font:1000 clamp(1.95rem,8vw,3.55rem) ui-monospace,monospace;letter-spacing:-.08em;text-shadow:2px 2px #9156f6,-2px 0 #25c9b9;color:#fff2e7}
-h2,#record-notice strong{font-size:clamp(1.35rem,5vw,2rem)}
+h2{font-size:clamp(1.35rem,5vw,2rem)}
 #result-title.victory-title{display:flex;flex-wrap:wrap;justify-content:center;gap:.12em .28em;font:950 clamp(1.7rem,6vw,3.2rem)/1 system-ui,sans-serif;text-shadow:0 0 12px #ae8eff45}
 .panel p:not(.eyebrow){margin:12px 0 17px;color:#ddd4f6;font-size:clamp(.76rem,2.8vw,.95rem);line-height:1.35}
 .play{min-width:70%;min-height:43px;background:var(--mint);border-color:var(--mint);color:#102831;font-weight:850}
@@ -206,12 +206,12 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
           <svg viewBox="0 0 29 7" aria-hidden="true"><path id="result-score-off" class="unlit"/><path id="result-score-on" class="lit"/></svg>
         </output>
       </div>
-      <p id="record-notice" hidden><span>¡Felicitaciones!</span><strong lang="en">NEW HIGH SCORE</strong></p>
+      <p id="record-notice" hidden>¡Felicitaciones!</p>
       <form class="record-form" id="record-form" hidden>
         <label for="record-name">¿Con qué nombre guardás el récord?</label>
         <div class="record-row">
           <input id="record-name" type="text" maxlength="16" required autocomplete="off" placeholder="Tu apodo">
-          <button id="record-save" type="submit">Publicar</button>
+          <button id="record-save" type="submit">OK</button>
         </div>
         <small id="record-status" role="status"></small>
       </form>
@@ -347,15 +347,17 @@ async function showRemoteBest(){
   if(request===remoteRequest&&state==="cover")info.textContent="Récord online no disponible";
  }
 }
-async function checkRemoteRecord(points){
- if(!RANKING_API||points<=0)return;
- const prompt=recordPrompt;
- try{
-  const best=await fetchBest();
-  if(prompt!==recordPrompt||points<=(best?.score??0))return;
-  $("record-notice").hidden=false;
-  setRecordPrompt(points);
- }catch(_){}
+async function showFinalResult(won,points){
+ const prompt=++recordPrompt;
+ let newRecord=false;
+ // Decide which result to show before opening the panel. Never flash GAME OVER first.
+ if(RANKING_API&&points>0){
+  try{const best=await fetchBest();newRecord=points>(best?.score??0);}catch(_){}
+ }
+ if(prompt!==recordPrompt)return;
+ panel(newRecord?"NEW HIGH SCORE":won?"YOU WIN THE GAME":"GAME OVER",
+       won?"Completaste los "+LEVELS.length+" niveles":"",
+       "Jugar de nuevo",newRecord,points);
 }
 let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
@@ -637,10 +639,12 @@ function launch(){
 function panel(title,detail,button,newRecord=false,finalScore=null){
  const heading=$("result-title");
  const victory=state==="win"&&level===LEVELS.length-1;
- heading.classList.toggle("victory-title",victory);
+ heading.classList.toggle("victory-title",victory&&!newRecord);
+ heading.classList.toggle("record-title",newRecord);
  heading.textContent=title;
  heading.removeAttribute("lang");
- if(victory){
+ if(newRecord)heading.lang="en";
+ if(victory&&!newRecord){
   heading.lang="en";
   const colors=LEVELS[0].colors;
   let index=0;
@@ -671,10 +675,9 @@ function end(won){
   unlocked=level+1;
   try{localStorage.setItem(progressKey,String(unlocked));}catch(_){}
  }
- panel(won?(advances?"¡Nivel "+(level+1)+" completado!":"YOU WIN THE GAME"):"GAME OVER",
-       advances?"Próximo: "+LEVELS[level+1].name+" · Puntaje: "+format(score):won?"Completaste los "+LEVELS.length+" niveles":"",
-       advances?"Siguiente nivel":"Jugar de nuevo",false,advances?null:score);
- if(!advances)void checkRemoteRecord(score);
+ if(advances){
+  panel("¡Nivel "+(level+1)+" completado!","Próximo: "+LEVELS[level+1].name+" · Puntaje: "+format(score),"Siguiente nivel");
+ }else void showFinalResult(won,score);
  if(won)effect("win");
 }
 function togglePause(){
@@ -1030,7 +1033,7 @@ function pollPad(){
  if(aPressed||bPressed||startPressed||menuDirection)document.documentElement.classList.add("pad-focus");
  if(startPressed&&["ready","playing","sinking","paused"].includes(state)){togglePause();return;}
  if(aPressed&&(state==="ready"||state==="playing")){action();return;}
- const options=menuOptions()??(["paused","win","lost"].includes(state)?[$("again"),$("home")].filter(b=>!b.hidden):null);
+ const options=menuOptions()??(!$("result").hidden&&["paused","win","lost"].includes(state)?[$("again"),$("home")].filter(b=>!b.hidden):null);
  if(!options)return;
  if(bPressed&&state!=="cover"){
   if(state==="paused")togglePause();else if(state==="reset-confirm")cancelLevelReset();else showCover();
