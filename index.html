@@ -991,6 +991,8 @@ function step(dt){
 }
 function draw(){
  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+ // Replace the previous frame even if the cached backdrop is temporarily blank.
+ ctx.fillStyle="#151730";ctx.fillRect(0,0,W,H);
  ctx.drawImage(backdrop,0,0);
  ctx.strokeStyle="#7b83ce70";ctx.strokeRect(8.5,8.5,W-17,H-17);
  for(const b of bricks){
