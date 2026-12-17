@@ -13,8 +13,9 @@ main{width:min(720px,100%);padding:max(10px,env(safe-area-inset-top)) max(10px,e
 header,footer,.court{width:min(100%,540px,max(310px,calc((100svh - 116px) * .86)))}
 header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .stats{display:flex;gap:clamp(6px,2vw,20px);align-items:center;font:700 clamp(.72rem,2.9vw,.97rem) ui-monospace,monospace;color:var(--mint);font-variant-numeric:tabular-nums;white-space:nowrap}
-.flipper{position:relative;display:block;width:clamp(86px,26vw,124px);padding:4px 5px;color:var(--mint);background:#09171b;border:1px solid #397568;border-radius:5px;box-shadow:inset 0 0 8px #020b10}
-.flipper svg{display:block;width:100%;height:auto;aspect-ratio:29/7}
+.flipper{--flipper-width:clamp(86px,26vw,124px);position:relative;display:block;width:calc(var(--flipper-width) * .82);padding:4px 5px;color:var(--mint);background:#09171b;border:1px solid #397568;border-radius:5px;box-shadow:inset 0 0 8px #020b10}
+.flipper[data-wide]{width:var(--flipper-width)}
+.flipper svg{display:block;width:100%;height:auto}
 .flipper path{fill:none;stroke:currentColor;stroke-width:.69;stroke-linecap:round}
 .flipper .unlit{opacity:.16}
 .flipper .lit{filter:drop-shadow(0 0 .48px #44ffb5)}
@@ -117,7 +118,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
  .touch-play .court{height:100%;min-height:0;aspect-ratio:auto}
  .touch-play .actions{gap:8px}
  .touch-play .actions button{font-size:clamp(.87rem,1.45vw,1.05rem);padding-inline:14px}
- .touch-play .flipper{width:clamp(104px,12vw,155px)}
+ .touch-play .flipper{--flipper-width:clamp(104px,12vw,155px)}
  .touch-play .reserve{width:clamp(18px,1.7vw,27px);height:8px}
  .touch-play #result .panel{width:min(100%,460px)}
  .touch-play footer{font-size:.77rem;margin-top:max(0px,calc(var(--top-space) - var(--footer-inset)))}
@@ -128,8 +129,8 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
 <main>
 <header>
   <div class="stats" id="stats" hidden><output class="flipper" aria-live="off">
-    <span class="visually-hidden" id="score">Puntaje: 00000</span>
-    <svg viewBox="0 0 29 7" aria-hidden="true"><path id="score-off" class="unlit"/><path id="score-on" class="lit"/></svg>
+    <span class="visually-hidden" id="score">Puntaje: 0000</span>
+    <svg viewBox="0 0 23 7" aria-hidden="true"><path id="score-off" class="unlit"/><path id="score-on" class="lit"/></svg>
   </output><span id="lives" class="reserves" role="img" aria-label="5 paletas de reserva"></span></div>
   <div class="actions"><button id="pause" type="button" hidden>Pausa</button><button id="sound" type="button" aria-pressed="true">Sonido: sí</button></div>
 </header>
@@ -155,8 +156,8 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
   <div class="menu-record">
     <span class="menu-record-label" id="high-score-label">HIGH SCORE</span>
     <output class="flipper" aria-labelledby="high-score-label" aria-live="off">
-      <span class="visually-hidden" id="high-score">00000</span>
-      <svg viewBox="0 0 29 7" aria-hidden="true"><path id="high-score-off" class="unlit"/><path id="high-score-on" class="lit"/></svg>
+      <span class="visually-hidden" id="high-score">0000</span>
+      <svg viewBox="0 0 23 7" aria-hidden="true"><path id="high-score-off" class="unlit"/><path id="high-score-on" class="lit"/></svg>
     </output>
 
 
@@ -192,7 +193,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
         <span id="result-score-label">Puntaje final</span>
         <output class="flipper" aria-labelledby="result-score-label">
           <span class="visually-hidden" id="result-score"></span>
-          <svg viewBox="0 0 29 7" aria-hidden="true"><path id="result-score-off" class="unlit"/><path id="result-score-on" class="lit"/></svg>
+          <svg viewBox="0 0 23 7" aria-hidden="true"><path id="result-score-off" class="unlit"/><path id="result-score-on" class="lit"/></svg>
         </output>
       </div>
       <p id="record-notice" hidden><span>¡Felicitaciones!</span><strong lang="en">NEW HIGH SCORE</strong></p>
@@ -318,7 +319,7 @@ let capsule=null, beams=[], paddleMode="";
 let laserCooldown=0, slowFactor=1, mouseFire=false;
 const paddleWidth=()=>paddleMode==="E"?158:paddleMode==="R"?72:PW;
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
-const format=n=>String(n).padStart(5,"0");
+const format=n=>String(n).padStart(4,"0");
 const backdrop=document.createElement("canvas");backdrop.width=W;backdrop.height=H;
 const bg=backdrop.getContext("2d");
 const gradient=bg.createLinearGradient(0,0,W,H);gradient.addColorStop(0,"#211740");gradient.addColorStop(1,"#0c162a");
@@ -500,7 +501,10 @@ function drawFlipper(id,points,label=""){
    (rows[row][col]==="1"?on:off).push(dot);
   }
  }
- $(id+"-off").setAttribute("d",off.join(""));
+ const unlit=$(id+"-off"),svg=unlit.ownerSVGElement;
+ svg.setAttribute("viewBox","0 0 "+(6*value.length-1)+" 7");
+ svg.parentElement.toggleAttribute("data-wide",value.length>4);
+ unlit.setAttribute("d",off.join(""));
  $(id+"-on").setAttribute("d",on.join(""));
 }
 function hud(){
