@@ -307,7 +307,7 @@ const LEVELS=[
 const progressKey="arcanoid-level-unlocked-v1";
 const soundKey="arcanoid-sound-v1";
 // Only the optional writer's public endpoint belongs here. No GitHub token.
-const RANKING_API="";
+const RANKING_API="https://nkmartin.pythonanywhere.com/arcanoid-score";
 const HIGH_SCORE_URL="https://raw.githubusercontent.com/martinc2015/arcanoid/high-score/high-score.json";
 const cleanName=value=>String(value??"").trim().replace(/\s+/g," ");
 const validName=value=>typeof value==="string"&&/^[\p{L}\p{N} _.-]{1,16}$/u.test(value);
@@ -327,7 +327,7 @@ async function rankingRequest(options){
  return response.json();
 }
 async function fetchBest(){
- const response=await fetch(HIGH_SCORE_URL+"?v="+Date.now(),{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(6000)});
+ const response=await fetch((RANKING_API||HIGH_SCORE_URL)+"?v="+Date.now(),{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(6000)});
  if(!response.ok)throw Error("No se pudo leer el récord");
  const record=await response.json();
  if(record?.score===0&&record.name==="")return null;

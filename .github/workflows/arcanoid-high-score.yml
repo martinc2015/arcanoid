@@ -1,0 +1,62 @@
+name: Sync Arcanoid high score
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '19 * * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/arcanoid-high-score.yml']
+permissions:
+  contents: write
+concurrency:
+  group: arcanoid-high-score-mirror
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Copy only a higher published score to the data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re
+          from urllib.request import Request, urlopen
+
+          def get(url, headers=None, method="GET", payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              request = Request(url, headers=headers or {}, method=method, data=data)
+              with urlopen(request, timeout=12) as result:
+                  return json.loads(result.read(65536))
+
+          score = get("https://nkmartin.pythonanywhere.com/arcanoid-score")
+          name, number = score.get("name"), score.get("score")
+          if name == "" and number == 0:
+              print("No record to mirror.")
+              raise SystemExit(0)
+          if (not isinstance(name, str) or not re.fullmatch(r"[\w .-]{1,16}", name)
+              or type(number) is not int or not 0 < number <= 44140 or number % 10):
+              raise SystemExit("Invalid score data; repository unchanged.")
+
+          url = os.environ["GITHUB_API_URL"] + "/repos/" + os.environ["GITHUB_REPOSITORY"] + "/contents/high-score.json"
+          headers = {
+              "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "Content-Type": "application/json",
+              "User-Agent": "ArcanoidScoreMirror",
+          }
+          file = get(url + "?ref=high-score", headers)
+          saved = json.loads(base64.b64decode(file["content"]))
+          if number <= saved["score"]:
+              print("Record unchanged.")
+              raise SystemExit(0)
+          body = (json.dumps({"name": name, "score": number}, ensure_ascii=False) + "\n").encode()
+          get(url, headers, "PUT", {
+              "branch": "high-score", "sha": file["sha"],
+              "message": "Mirror Arcanoid high score",
+              "content": base64.b64encode(body).decode(),
+          })
+          print("Record mirrored.")
+          PY
