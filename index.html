@@ -705,6 +705,29 @@ function hitBrick(brick){
  burst(brick);effect("brick",brick.row);
  if(!bricks.some(k=>k.live))end(true);
 }
+function brickDistanceSquared(px,py,brick,rx){
+ const dx=(px-clamp(px,brick.x,brick.x+BW))/rx;
+ const dy=(py-clamp(py,brick.y,brick.y+BH))/R;
+ return dx*dx+dy*dy;
+}
+function sweepsBrickCorner(ox,oy,bx,by,brick,rx){
+ // Work in ball radii so an elliptical desktop ball becomes a unit circle.
+ const dx=(bx-ox)/rx,dy=(by-oy)/R,travel=dx*dx+dy*dy;
+ if(!travel||brickDistanceSquared(ox,oy,brick,rx)<=1)return null;
+ let hit=null;
+ // Both endpoints miss. A graze between them is closest to a brick corner.
+ for(let col=0;col<2;col++)for(let row=0;row<2;row++){
+  const cx=(brick.x+col*BW-ox)/rx,cy=(brick.y+row*BH-oy)/R;
+  const projection=(cx*dx+cy*dy)/travel;
+  const x=cx-projection*dx,y=cy-projection*dy;
+  const room=1-x*x-y*y;
+  if(room<0)continue;
+  const time=projection-Math.sqrt(room/travel);
+  if(time<0||time>1||(hit&&time>=hit.time))continue;
+  hit={time,nx:(time*dx-cx)/rx,ny:(time*dy-cy)/R};
+ }
+ return hit;
+}
 function stepBall(body,dt){
  const width=paddleWidth(), rx=R*horizontalUnit;
  if(body.grab){
@@ -729,20 +752,28 @@ function stepBall(body,dt){
    return true;
   }
  }
+ const left=Math.min(ox,body.x)-rx,right=Math.max(ox,body.x)+rx;
+ const top=Math.min(oy,body.y)-R,bottom=Math.max(oy,body.y)+R;
  for(const brick of bricks){
-  if(!brick.live||body.x+rx<brick.x||body.x-rx>brick.x+BW||body.y+R<brick.y||body.y-R>brick.y+BH)continue;
-  // The desktop ball is narrower in court units; use its rendered X and Y radii.
-  // The bounds check above is broad phase. Reject empty space in its four corners.
-  const gapX=(body.x-clamp(body.x,brick.x,brick.x+BW))/rx;
-  const gapY=(body.y-clamp(body.y,brick.y,brick.y+BH))/R;
-  if(gapX*gapX+gapY*gapY>1)continue;
+  if(!brick.live||right<brick.x||left>brick.x+BW||bottom<brick.y||top>brick.y+BH)continue;
+  let graze=null;
+  if(brickDistanceSquared(body.x,body.y,brick,rx)>1){
+   graze=sweepsBrickCorner(ox,oy,body.x,body.y,brick,rx);
+   if(!graze)continue;
+  }
   const fromSide=(ox+rx<=brick.x&&body.vx>0)||(ox-rx>=brick.x+BW&&body.vx<0);
-  if(brick.hp>1){
+  if(graze){
+   const length=Math.hypot(graze.nx,graze.ny),nx=graze.nx/length,ny=graze.ny/length;
+   const toward=body.vx*nx+body.vy*ny;
+   body.x=ox+(body.x-ox)*graze.time+nx*.05;
+   body.y=oy+(body.y-oy)*graze.time+ny*.05;
+   if(toward<0){body.vx-=2*toward*nx;body.vy-=2*toward*ny;}
+  }else if(brick.hp>1){
    if(fromSide)body.x=body.vx>0?brick.x-rx-.05:brick.x+BW+rx+.05;
    else body.y=body.vy>0?brick.y-R-.05:brick.y+BH+R+.05;
   }
   hitBrick(brick);
-  if(fromSide)body.vx=-body.vx;else body.vy=-body.vy;
+  if(!graze){if(fromSide)body.vx=-body.vx;else body.vy=-body.vy;}
   const speed=Math.hypot(body.vx,body.vy),factor=Math.min(LEVELS[level].cap,speed+7)/speed;
   body.vx*=factor;body.vy*=factor;
   break;
