@@ -395,6 +395,7 @@ async function showFinalResult(won,points){
 let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
+const resultPointerStarts=new Map();
 // Physical confirmation keys outlive the gameplay input reset at a transition.
 const heldGameConfirm=new Set();
 const actionKeys=[" ","enter","0",".","Numpad0","NumpadDecimal"];
@@ -672,6 +673,7 @@ function launch(){
  state="playing";ball.vx=x<W/2-PW/2?-145:145;ball.vy=-LEVELS[level].speed;effect("launch");
 }
 function panel(title,detail,button,newRecord=false,finalScore=null,retryRecord=false,checkingRecord=false){
+ resultPointerStarts.clear();
  const heading=$("result-title");
  const victory=state==="win"&&level===LEVELS.length-1;
  heading.classList.toggle("victory-title",victory&&!newRecord&&!retryRecord&&!checkingRecord);
@@ -1164,6 +1166,23 @@ pauseButton.addEventListener("click",e=>{
  if(e.pointerType!=="touch"&&!e.sourceCapabilities?.firesTouchEvents)togglePause();
 });
 addEventListener("blur",()=>{pauseTouch=null;});
+// A touch from the court can synthesize a click on the result button beneath it.
+document.addEventListener("pointerdown",e=>{
+ const button=e.target.closest("#result button");
+ resultPointerStarts.delete(e.pointerId);
+ if(button&&!$("result").hidden)resultPointerStarts.set(e.pointerId,button);
+},true);
+document.addEventListener("pointercancel",e=>resultPointerStarts.delete(e.pointerId),true);
+$("result").addEventListener("click",e=>{
+ const button=e.target.closest("button");
+ if(!button||!e.isTrusted||e.detail===0)return; // keyboard, assistive tech, and controller
+ const started=e.pointerId>0
+  ?resultPointerStarts.get(e.pointerId)===button
+  :[...resultPointerStarts.values()].includes(button);
+ if(e.pointerId>0)resultPointerStarts.delete(e.pointerId);
+ else resultPointerStarts.clear();
+ if(!started){e.preventDefault();e.stopImmediatePropagation();}
+},true);
 $("again").addEventListener("click",()=>state==="paused"?togglePause():state==="win"&&level<LEVELS.length-1?start(level+1,true):start(level));
 $("home").addEventListener("click",()=>showCover());
 function syncSoundButton(){
