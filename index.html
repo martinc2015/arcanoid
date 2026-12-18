@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0920">
 <title>ARCANOID · Rebote de neón</title>
 <style>
-:root{color-scheme:dark;--ink:#0a0920;--mint:#84ffda;--pink:#ff89c8;--violet:#9b8dff;--line:#555188;font-family:system-ui,sans-serif}
+:root{color-scheme:dark;--ink:#0a0920;--mint:#84ffda;font-family:system-ui,sans-serif}
 *{box-sizing:border-box} [hidden]{display:none!important}
 body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;color:#f6f2ff;background:radial-gradient(ellipse at 25% 10%,#302055,transparent 56%),radial-gradient(ellipse at 90% 100%,#172947,transparent 62%),var(--ink)}
 main{width:min(720px,100%);padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:grid;justify-items:center;gap:8px}
@@ -32,14 +32,13 @@ main.in-menu{width:min(100%,1000px);min-height:100svh;grid-template-rows:auto 1f
 .menu-buttons{display:grid;gap:8px;width:min(76%,260px)}
 .menu-buttons button{min-width:0;min-height:44px;margin:0!important;font:800 1.05rem ui-monospace,monospace;letter-spacing:.04em}
 .menu-tip{margin:0;color:#c7c5e3;font-size:.82rem}
-.menu-record{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--mint)}
+.menu-record{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--mint);flex-wrap:wrap}
 .menu-record-label{font:850 .76rem ui-monospace,monospace;letter-spacing:.12em}
 .result-score{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:10px 0 14px;color:#f6f2ff;font:750 .88rem system-ui,sans-serif}
 #result-title.record-title{color:var(--mint);font-weight:950;text-shadow:0 0 12px #62ffd66b}
 #result .panel #record-notice{margin:0 0 10px;color:var(--mint);font-weight:800}
 .remote-record-info{color:#c7c5e3;font-size:.78rem;overflow-wrap:anywhere;min-width:0}
 .remote-record-info.is-record-holder{color:var(--mint);font-weight:800}
-.menu-record{flex-wrap:wrap}
 .record-form{display:grid;gap:6px;text-align:left;margin:0 0 12px}
 .record-form label{font-weight:750}
 #record-save{justify-self:center;width:70%;margin-top:4px}
@@ -174,7 +173,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
       <span class="visually-hidden" id="high-score">00000</span>
       <svg viewBox="0 0 29 7" aria-hidden="true"><path id="high-score-off" class="unlit"/><path id="high-score-on" class="lit"/></svg>
     </output>
-    <span class="remote-record-info" id="remote-record-info" role="status">DreamLo no conectado</span>
+    <span class="remote-record-info" id="remote-record-info" role="status">Consultando récord…</span>
 
 
   </div>
@@ -234,23 +233,29 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
 "use strict";
 const BUILD = {"version":"","published":"","author":""};
 const $=id=>document.getElementById(id);
+const court=$("court");
 if(BUILD.version)$("build").textContent="Versión "+BUILD.version+" · Publicado "+BUILD.published+" (Córdoba AR) · GitHub: "+BUILD.author;
 const canvas=$("canvas"), ctx=canvas.getContext("2d",{alpha:false});
 const W=600,H=700,R=7,PY=657,PW=104,PH=15,STEP=1/120;
 const desktopWide=matchMedia("(hover:hover) and (pointer:fine) and (min-width:640px)");
-let horizontalUnit=1;
+let horizontalUnit=1,frameDirty=true,lastDrawnState;
+let fieldDirty=true;
 function sizeCourt(){
  const r=canvas.getBoundingClientRect();
  if(r.width===0||r.height===0)return;
- let width=W,height=H;
+ let width=W,height=H,unit=1;
  if(desktopWide.matches){
   const density=Math.min(devicePixelRatio||1,1.5);
   width=Math.max(1,Math.round(r.width*density));
   height=Math.max(1,Math.round(r.height*density));
-  horizontalUnit=(r.height/H)/(r.width/W);
- }else horizontalUnit=1;
- if(canvas.width!==width)canvas.width=width;
- if(canvas.height!==height)canvas.height=height;
+  unit=(r.height/H)/(r.width/W);
+ }
+ if(canvas.width!==width||canvas.height!==height){
+  if(canvas.width!==width)canvas.width=width;
+  if(canvas.height!==height)canvas.height=height;
+  frameDirty=fieldDirty=true;
+ }
+ if(horizontalUnit!==unit){horizontalUnit=unit;frameDirty=true;}
 }
 new ResizeObserver(sizeCourt).observe(canvas);
 desktopWide.addEventListener("change",sizeCourt);
@@ -317,7 +322,6 @@ const progressKey="arcanoid-level-unlocked-v1";
 const soundKey="arcanoid-sound-v1";
 // Only the optional writer's public endpoint belongs here. No GitHub token.
 const RANKING_API="https://nkmartin.pythonanywhere.com/arcanoid-score";
-const HIGH_SCORE_URL="https://raw.githubusercontent.com/martinc2015/arcanoid/high-score/high-score.json";
 const cleanName=value=>String(value??"").trim().replace(/\s+/g," ");
 const validName=value=>typeof value==="string"&&/^[\p{L}\p{N} _.-]{1,16}$/u.test(value);
 let recordPrompt=0, remoteRequest=0, pendingRecordCheck=null;
@@ -345,7 +349,7 @@ async function rankingRequest(options){
  return response.json();
 }
 async function fetchBest(){
- const response=await fetch((RANKING_API||HIGH_SCORE_URL)+"?v="+Date.now(),{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(6000)});
+ const response=await fetch(RANKING_API+"?v="+Date.now(),{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(6000)});
  if(!response.ok)throw Error("No se pudo leer el récord");
  const record=await response.json();
  if(record?.score===0&&record.name==="")return null;
@@ -371,7 +375,7 @@ async function showFinalResult(won,points){
  let prompt=++recordPrompt;
  let newRecord=false;
  // Decide which result to show before opening the panel. Never flash GAME OVER first.
- if(RANKING_API&&points>0){
+ if(points>0){
   const loadingTimer=setTimeout(()=>{
    if(prompt!==recordPrompt||!$("result").hidden)return;
    panel("CONSULTANDO RÉCORD","","Jugar de nuevo",false,points,false,true);
@@ -415,6 +419,7 @@ const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 const format=n=>String(n).padStart(5,"0");
 const backdrop=document.createElement("canvas");backdrop.width=W;backdrop.height=H;
 const bg=backdrop.getContext("2d");
+function paintBackdrop(){
 const gradient=bg.createLinearGradient(0,0,W,H);gradient.addColorStop(0,"#211740");gradient.addColorStop(1,"#0c162a");
 bg.fillStyle=gradient;bg.fillRect(0,0,W,H);
 bg.strokeStyle="rgba(148,137,255,.09)";bg.beginPath();
@@ -424,6 +429,10 @@ bg.stroke();
 bg.fillStyle="#b6a9fd";for(let i=0;i<55;i++)bg.fillRect((i*173+31)%W,(i*i*71+17)%H,i%7?1:2,i%7?1:2);
 const stars=bg.createRadialGradient(300,205,20,300,205,405);stars.addColorStop(0,"#aa67fb29");stars.addColorStop(1,"#aa67fb00");
 bg.fillStyle=stars;bg.fillRect(0,0,W,H);
+}
+paintBackdrop();
+backdrop.addEventListener("contextrestored",()=>{paintBackdrop();frameDirty=fieldDirty=true;});
+canvas.addEventListener("contextrestored",()=>{frameDirty=fieldDirty=true;});
 const hz=n=>440*Math.pow(2,(n-69)/12);
 function wake(){
  if(!sound)return;
@@ -557,6 +566,7 @@ function effect(kind,row){
  }
 }
 function makeBricks(){
+ fieldDirty=frameDirty=true;
  bricks=[];
  LEVELS[level].layout.forEach((line,row)=>Array.from(line).forEach((cell,col)=>{
   if(cell===".")return;
@@ -583,9 +593,11 @@ const DOT_DIGITS=[
  "01110/10001/10001/01110/10001/10001/01110",
  "01110/10001/10001/01111/00001/00001/01110",
 ].map(digit=>digit.split("/"));
+const renderedScores=new Map();
 function drawFlipper(id,points,label=""){
- const value=format(points);
- $(id).textContent=label+value;
+ const value=format(points),text=label+value;
+ if(renderedScores.get(id)===text)return;
+ $(id).textContent=text;
  const off=[],on=[];
  for(let i=0;i<value.length;i++){
   const rows=DOT_DIGITS[Number(value[i])];
@@ -596,6 +608,7 @@ function drawFlipper(id,points,label=""){
  }
  $(id+"-off").setAttribute("d",off.join(""));
  $(id+"-on").setAttribute("d",on.join(""));
+ renderedScores.set(id,text);
 }
 function hud(){
  drawFlipper("score",score,"Puntaje: ");
@@ -611,11 +624,11 @@ function showScreen(which){
  const inGame=which==="game";
  document.querySelector("main").classList.toggle("in-menu",!inGame);
  document.documentElement.classList.toggle("touch-play",inGame);
- $("court").hidden=$("stats").hidden=!inGame;
+ court.hidden=$("stats").hidden=!inGame;
  $("cover").hidden=which!=="cover";$("levels").hidden=which!=="levels";
  setRecordPrompt(null);
  $("result").hidden=true;$("pause").hidden=!inGame;
- if(inGame)sizeCourt();
+ if(inGame){sizeCourt();frameDirty=true;}
 }
 function resetPowers(){
  capsule=null;beams=[];paddleMode="";slowFactor=1;
@@ -827,6 +840,7 @@ function equip(kind){
 }
 function hitBrick(brick){
  if(!brick.live)return;
+ fieldDirty=frameDirty=true;
  if(--brick.hp===0){
   brick.live=false;score+=10*(LEVELS[level].layout.length-brick.row);hud();
   if(brick.power&&!capsule&&balls.length===1){
@@ -997,7 +1011,10 @@ function step(dt){
   }else if(capsule.y-CAP_H/2>H)capsule=null;
  }
 }
-function draw(){
+// Cache the opaque background and bricks at the visible canvas's backing size.
+const field=document.createElement("canvas"),fieldCtx=field.getContext("2d",{alpha:false});
+field.addEventListener("contextrestored",()=>{frameDirty=fieldDirty=true;});
+function paintField(ctx){
  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  // Replace the previous frame even if the cached backdrop is temporarily blank.
  ctx.fillStyle="#151730";ctx.fillRect(0,0,W,H);
@@ -1013,6 +1030,21 @@ function draw(){
    ctx.fillStyle="#53627e";ctx.fillRect(b.x+8,b.y+9,BW-16,2);ctx.fillRect(b.x+8,b.y+14,BW-16,2);
   }
  }
+}
+function draw(){
+ if(fieldCtx&&!fieldCtx.isContextLost?.()&&!bg.isContextLost?.()){
+  if(fieldDirty){
+   if(field.width!==canvas.width)field.width=canvas.width;
+   if(field.height!==canvas.height)field.height=canvas.height;
+   paintField(fieldCtx);
+   fieldDirty=false;
+  }
+  ctx.setTransform(1,0,0,1,0,0);
+  // If a browser drops the cached bitmap, never leave trails from the previous frame.
+  ctx.fillStyle="#151730";ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(field,0,0);
+ }else paintField(ctx);
+ ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  for(const p of particles){ctx.globalAlpha=Math.min(1,p.t*4);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,5,5)}
  ctx.globalAlpha=1;
  if(capsule){
@@ -1097,7 +1129,10 @@ function tick(now){
  if(!last)last=now;
  const dt=Math.min((now-last)/1000,.05);last=now;debt+=dt;
  for(;debt>=STEP;debt-=STEP)step(STEP);
- if(!$("court").hidden)draw();requestAnimationFrame(tick);
+ if(!court.hidden&&(frameDirty||lastDrawnState!==state||state==="ready"||state==="playing"||state==="sinking")){
+  draw();lastDrawnState=state;frameDirty=false;
+ }
+ requestAnimationFrame(tick);
 }
 $("play").addEventListener("click",()=>start());
 $("level-menu").addEventListener("click",showLevels);
@@ -1298,7 +1333,7 @@ addEventListener("keyup",e=>{
 });
 for(const event of ["pointerdown","keydown"])addEventListener(event,()=>document.documentElement.classList.remove("pad-focus"));
 addEventListener("blur",()=>{keys.clear();heldGameConfirm.clear();clearTouch();resetPad(true);mouseFire=false;});
-document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTouch();resetPad(true);if(state==="playing"||state==="sinking")togglePause()}});
+document.addEventListener("visibilitychange",()=>{frameDirty=true;if(document.hidden){clearTouch();resetPad(true);if(state==="playing"||state==="sinking")togglePause()}});
 showCover(false);
 requestAnimationFrame(tick);
 </script>
