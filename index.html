@@ -395,6 +395,8 @@ async function showFinalResult(won,points){
 let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
+// Physical confirmation keys outlive the gameplay input reset at a transition.
+const heldGameConfirm=new Set();
 const actionKeys=[" ","enter","0",".","Numpad0","NumpadDecimal"];
 const gameKey=e=>e.code==="Numpad0"||e.code==="NumpadDecimal"?e.code:e.key.toLowerCase();
 let state="cover", beforePause="ready", x=(W-PW)/2, lives=RESERVES, score=0, bricks=[], particles=[], sound=true, audio;
@@ -1228,6 +1230,10 @@ addEventListener("resize",syncTouchControl);
 addEventListener("keydown",e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return;
  const k=e.key.toLowerCase();
+ if(!e.repeat)heldGameConfirm.delete(e.code);
+ if(heldGameConfirm.has(e.code)&&state!=="ready"&&state!=="playing"){
+  e.preventDefault();return;
+ }
  // Leave Space to the focused pause-menu button, just like Enter.
  if(state==="paused"&&k===" "&&document.activeElement?.matches("button"))return;
  const options=menuOptions();
@@ -1247,7 +1253,10 @@ addEventListener("keydown",e=>{
  if(actionKeys.includes(control)){
   if((state==="ready"||state==="playing")&&!(k==="enter"&&document.activeElement?.matches("button"))){
    e.preventDefault();keys.add(control);
+   if(k==="enter"||k===" ")heldGameConfirm.add(e.code);
    if(!e.repeat)action();
+  }else if(state==="sinking"&&(k==="enter"||k===" ")){
+   e.preventDefault();heldGameConfirm.add(e.code);
   }
   return;
  }
@@ -1256,9 +1265,13 @@ addEventListener("keydown",e=>{
   if(!e.repeat&&(k==="escape"||k==="p"))togglePause();
  }
 });
-addEventListener("keyup",e=>keys.delete(gameKey(e)));
+addEventListener("keyup",e=>{
+ keys.delete(gameKey(e));
+ // Space can activate a newly focused button on release rather than on repeat.
+ if(heldGameConfirm.delete(e.code))e.preventDefault();
+});
 for(const event of ["pointerdown","keydown"])addEventListener(event,()=>document.documentElement.classList.remove("pad-focus"));
-addEventListener("blur",()=>{keys.clear();clearTouch();resetPad(true);mouseFire=false;});
+addEventListener("blur",()=>{keys.clear();heldGameConfirm.clear();clearTouch();resetPad(true);mouseFire=false;});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){clearTouch();resetPad(true);if(state==="playing"||state==="sinking")togglePause()}});
 showCover(false);
 requestAnimationFrame(tick);
