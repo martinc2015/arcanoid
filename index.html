@@ -396,6 +396,8 @@ let level=0, unlocked=0;
 try{unlocked=Math.max(0,Math.min(LEVELS.length-1,parseInt(localStorage.getItem(progressKey),10)||0));}catch(_){}
 const keys=new Set();
 const resultPointerStarts=new Map();
+const RESULT_TOUCH_GRACE_MS=300;
+let resultTouchReadyAt=0;
 // Physical confirmation keys outlive the gameplay input reset at a transition.
 const heldGameConfirm=new Set();
 const actionKeys=[" ","enter","0",".","Numpad0","NumpadDecimal"];
@@ -674,6 +676,8 @@ function launch(){
 }
 function panel(title,detail,button,newRecord=false,finalScore=null,retryRecord=false,checkingRecord=false){
  resultPointerStarts.clear();
+ // A quick steering tap can start just after a result covers the court.
+ resultTouchReadyAt=(state==="win"||state==="lost")?performance.now()+RESULT_TOUCH_GRACE_MS:0;
  const heading=$("result-title");
  const victory=state==="win"&&level===LEVELS.length-1;
  heading.classList.toggle("victory-title",victory&&!newRecord&&!retryRecord&&!checkingRecord);
@@ -1170,7 +1174,10 @@ addEventListener("blur",()=>{pauseTouch=null;});
 document.addEventListener("pointerdown",e=>{
  const button=e.target.closest("#result button");
  resultPointerStarts.delete(e.pointerId);
- if(button&&!$("result").hidden)resultPointerStarts.set(e.pointerId,button);
+ if(button&&!$("result").hidden&&
+    (e.pointerType!=="touch"||e.timeStamp>=resultTouchReadyAt)){
+  resultPointerStarts.set(e.pointerId,button);
+ }
 },true);
 document.addEventListener("pointercancel",e=>resultPointerStarts.delete(e.pointerId),true);
 $("result").addEventListener("click",e=>{
