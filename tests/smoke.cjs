@@ -79,7 +79,8 @@ async function test(browser, mobile) {
     await page.reload();
     await tap('#settings-menu');
     assert.equal(await slider.inputValue(),'120');
-    await tap('#speed-reset');
+    assert.deepEqual(await page.locator('#settings button').allTextContents(), ['OK']);
+    await slider.fill('100');
     assert.equal(await slider.inputValue(),'100');
     if (mobile) await tap('#settings-back');
     else {

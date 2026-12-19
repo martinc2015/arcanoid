@@ -218,8 +218,7 @@ footer{font:.68rem ui-monospace,monospace;color:#c3c0e0;text-align:center;overfl
     <div class="speed-range-labels" aria-hidden="true"><span>50 %</span><span>150 %</span></div>
     <p id="speed-help">Ajusta el movimiento con teclado, mando o al mantener un lado de la pantalla. La pelota no cambia de velocidad.</p>
     <div class="level-actions">
-      <button id="speed-reset" type="button">Restablecer 100 %</button>
-      <button id="settings-back" type="button">Volver</button>
+      <button id="settings-back" type="button">OK</button>
     </div>
   </div>
 </section>
@@ -736,7 +735,7 @@ function closeSettings(){
 }
 function menuOptions(){
  if(state==="cover")return [$("play"),$("level-menu"),$("settings-menu")];
- if(state==="settings")return [speedSlider,$("speed-reset"),$("settings-back")];
+ if(state==="settings")return [speedSlider,$("settings-back")];
  if(state==="levels")return [...$("level-list").querySelectorAll("button:not(:disabled)"),$("level-back"),...($("level-reset").disabled?[]:[$("level-reset")])];
  if(state==="reset-confirm")return [$("level-reset-cancel"),$("level-reset-confirm")];
  return null;
@@ -1203,7 +1202,6 @@ $("level-menu").addEventListener("click",showLevels);
 $("settings-menu").addEventListener("click",showSettings);
 $("settings-back").addEventListener("click",closeSettings);
 speedSlider.addEventListener("input",()=>setPaddleSpeed(speedSlider.valueAsNumber));
-$("speed-reset").addEventListener("click",()=>setPaddleSpeed(100));
 $("record-retry").addEventListener("click",()=>{
  if(!pendingRecordCheck||$("result").hidden||$("record-retry").disabled)return;
  const {won,points}=pendingRecordCheck;
