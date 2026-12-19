@@ -43,21 +43,44 @@ async function test(browser, mobile) {
     await page.waitForFunction(() => $('remote-record-info').textContent === 'QA');
     await tap('#settings-menu');
     await wait('settings');
-    const speed = mode => page.locator(`#settings [data-speed="${mode}"]`);
-    const selected = mode => speed(mode).getAttribute('aria-pressed');
-    assert.equal(await selected('normal'), 'true'); // exact legacy default
+    const slider = page.locator('#paddle-speed');
+    assert.equal(await slider.inputValue(), '100'); // exact legacy default
     if (mobile) {
       await page.setViewportSize({width:740,height:375});
-      await tap('#settings [data-speed="fast"]');
+      const box = await slider.boundingBox();
+      await page.touchscreen.tap(box.x+box.width*.77, box.y+box.height/2);
+      assert(Number(await slider.inputValue())>110);
     } else {
-      await page.keyboard.press('ArrowRight');
-      assert.equal(await speed('fast').evaluate(b => b === document.activeElement), true);
-      await page.keyboard.press('Enter');
+      assert.equal(await slider.evaluate(e => e === document.activeElement), true);
+      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await slider.inputValue(), '149');
+      await page.evaluate(() => {
+        const buttons = Array.from({length:17}, () => ({pressed:false}));
+        globalThis.speedPad = {index: 0, connected:true, mapping:'standard', buttons, axes:[0,0,0,0]};
+        Object.defineProperty(navigator,'getGamepads',{value:()=>[speedPad],configurable:true});
+        speedPad.axes[0]=-1;
+      });
+      await page.waitForFunction(() => $('paddle-speed').value === '144');
+      await page.evaluate(() => {speedPad.axes[0]=0;});
+      await frames();
+      await page.evaluate(() => {speedPad.buttons[1].pressed=true;});
+      await wait('cover');
+      assert.equal(await page.locator('#settings-menu').evaluate(b => b === document.activeElement), true);
+      await page.evaluate(() => {delete navigator.getGamepads;});
+      await tap('#settings-menu');
     }
-    assert.equal(await selected('fast'), 'true');
+    const chosen = await slider.inputValue();
+    assert.equal(await page.locator('#speed-value').textContent(),chosen+' %');
     await page.reload();
     await tap('#settings-menu');
-    assert.equal(await selected('fast'), 'true');
+    assert.equal(await slider.inputValue(),chosen);
+    await page.evaluate(() => localStorage.setItem(paddleSpeedKey,'fast')); // 1.056 migration
+    await page.reload();
+    await tap('#settings-menu');
+    assert.equal(await slider.inputValue(),'120');
+    await tap('#speed-reset');
+    assert.equal(await slider.inputValue(),'100');
     if (mobile) await tap('#settings-back');
     else {
       await page.keyboard.press('Escape');
@@ -66,17 +89,17 @@ async function test(browser, mobile) {
     await wait('cover');
     await tap('#play');
     await wait('ready');
-    // Keep time deterministic while comparing all directional controls.
+    // Compare intermediate values across all directional controls.
     const speedResults = await page.evaluate(() => {
       localStorage.setItem(progressKey,'1');
-      const results = ['slow','normal','fast'].map(mode => {
-        setPaddleSpeed(mode);
+      const results = [50,87,100,124,150].map(percent => {
+        setPaddleSpeed(percent);
         const displacements = ['keyboard','touch','gamepad'].map(input => {
           x=248;keys.clear();touchDir=padDir=0;touchAim=null;
           if(input==='keyboard')keys.add('arrowright');
           if(input==='touch')touchDir=1;
           if(input==='gamepad')padDir=1;
-          step(1/120); return Math.round((x-248)*120);
+          step(1/120); return Math.round((x-248)*1200)/10;
         });
         keys.clear();touchDir=padDir=0;touchAim=320;
         step(1/120);const drag=x;
@@ -88,12 +111,12 @@ async function test(browser, mobile) {
       localStorage.setItem(paddleSpeedKey,'invalid');
       return results;
     });
-    assert.deepEqual(speedResults.map(r => r.displacements), [[424,424,424],[530,530,530],[636,636,636]]);
-    assert.deepEqual(speedResults.map(r => r.drag), [268,268,268]);
-    assert.deepEqual(speedResults.map(r => r.shot), Array(3).fill(speedResults[0].shot));
+    assert.deepEqual(speedResults.map(r => r.displacements),[265,461.1,530,657.2,795].map(n => [n,n,n]));
+    assert.deepEqual(speedResults.map(r => r.drag),[268,268,268,268,268]);
+    assert.deepEqual(speedResults.map(r => r.shot),Array(5).fill(speedResults[0].shot));
     await page.reload();
     await tap('#settings-menu');
-    assert.equal(await selected('normal'), 'true'); // malformed storage falls back safely
+    assert.equal(await slider.inputValue(),'100'); // malformed storage falls back safely
     await tap('#settings-back');
     await tap('#sound');
     await tap('#play');
