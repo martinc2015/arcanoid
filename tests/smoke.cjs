@@ -41,6 +41,60 @@ async function test(browser, mobile) {
   try {
     await page.goto(home);
     await page.waitForFunction(() => $('remote-record-info').textContent === 'QA');
+    await tap('#settings-menu');
+    await wait('settings');
+    const speed = mode => page.locator(`#settings [data-speed="${mode}"]`);
+    const selected = mode => speed(mode).getAttribute('aria-pressed');
+    assert.equal(await selected('normal'), 'true'); // exact legacy default
+    if (mobile) {
+      await page.setViewportSize({width:740,height:375});
+      await tap('#settings [data-speed="fast"]');
+    } else {
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await speed('fast').evaluate(b => b === document.activeElement), true);
+      await page.keyboard.press('Enter');
+    }
+    assert.equal(await selected('fast'), 'true');
+    await page.reload();
+    await tap('#settings-menu');
+    assert.equal(await selected('fast'), 'true');
+    if (mobile) await tap('#settings-back');
+    else {
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#settings-menu').evaluate(b => b === document.activeElement), true);
+    }
+    await wait('cover');
+    await tap('#play');
+    await wait('ready');
+    // Keep time deterministic while comparing all directional controls.
+    const speedResults = await page.evaluate(() => {
+      localStorage.setItem(progressKey,'1');
+      const results = ['slow','normal','fast'].map(mode => {
+        setPaddleSpeed(mode);
+        const displacements = ['keyboard','touch','gamepad'].map(input => {
+          x=248;keys.clear();touchDir=padDir=0;touchAim=null;
+          if(input==='keyboard')keys.add('arrowright');
+          if(input==='touch')touchDir=1;
+          if(input==='gamepad')padDir=1;
+          step(1/120); return Math.round((x-248)*120);
+        });
+        keys.clear();touchDir=padDir=0;touchAim=320;
+        step(1/120);const drag=x;
+        touchAim=null;x=248;alignBall();launch();const shot=[ball.vx,ball.vy];showReady();
+        return {displacements,drag,shot};
+      });
+      if(localStorage.getItem(progressKey)!=='1')throw new Error('Speed changed level progress');
+      localStorage.removeItem(progressKey);
+      localStorage.setItem(paddleSpeedKey,'invalid');
+      return results;
+    });
+    assert.deepEqual(speedResults.map(r => r.displacements), [[424,424,424],[530,530,530],[636,636,636]]);
+    assert.deepEqual(speedResults.map(r => r.drag), [268,268,268]);
+    assert.deepEqual(speedResults.map(r => r.shot), Array(3).fill(speedResults[0].shot));
+    await page.reload();
+    await tap('#settings-menu');
+    assert.equal(await selected('normal'), 'true'); // malformed storage falls back safely
+    await tap('#settings-back');
     await tap('#sound');
     await tap('#play');
     await wait('ready');
