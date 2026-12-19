@@ -41,8 +41,16 @@ async function test(browser, mobile) {
   try {
     await page.goto(home);
     await page.waitForFunction(() => $('remote-record-info').textContent === 'QA');
+    const playStyle = await page.locator('#play').evaluate(b => ({
+      background:getComputedStyle(b).backgroundColor, width:b.getBoundingClientRect().width
+    }));
     await tap('#settings-menu');
     await wait('settings');
+    const okStyle = await page.locator('#settings-back').evaluate(b => ({
+      background:getComputedStyle(b).backgroundColor, width:b.getBoundingClientRect().width, height:b.getBoundingClientRect().height
+    }));
+    assert.equal(okStyle.background,playStyle.background);
+    assert(okStyle.width >= 100 && okStyle.width < playStyle.width && okStyle.height >= 44);
     const slider = page.locator('#paddle-speed');
     assert.equal(await slider.inputValue(), '100'); // exact legacy default
     if (mobile) {
